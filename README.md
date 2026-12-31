@@ -74,21 +74,22 @@ cargo test --workspace
 ### Real-Time Visualization & Presenter Agent
 
 ```bash
-# Initialize a fresh data directory (generates local owner credential)
-rsi --data-dir ./rsi-data init
+# Initialize a fresh data directory outside the Git repository (generates a local owner token alongside data)
+rsi --data-dir ../rsi-runtime/data init
 
 # Start read-only live HTTP + SSE dashboard alongside active RSI runs (no DataDirLock contention)
-rsi --data-dir ./rsi-data dashboard --bind 127.0.0.1 --port 18910 --poll-ms 400
+rsi --data-dir ../rsi-runtime/data dashboard --bind 127.0.0.1 --port 18910 --poll-ms 400
 
 # Create a task with default presenter role and publish a domain-agnostic PresenterViewSpec artifact
-rsi --data-dir ./rsi-data task create --id MY-TASK --title "Optimize target" --with-presenter-role true
-rsi --data-dir ./rsi-data target publish-view --task-id MY-TASK --spec dashboard-view.json --agent-id agt_presenter
+rsi --data-dir ../rsi-runtime/data --principal-kind owner --principal-id owner --owner-token-file ../rsi-runtime/owner.token \
+  task create --id MY-TASK --title "Optimize target" --objective "Continuously improve target under holdout gates" --with-presenter-role
+rsi --data-dir ../rsi-runtime/data target publish-view --task-id MY-TASK --spec dashboard-view.json --agent-id agt_presenter
 ```
 
 ### Infinite Mode (Stage -> Rest X Minutes -> Wake & Decide)
 
 ```bash
-rsi --data-dir ./rsi-data target run-loop \
+rsi --data-dir ../rsi-runtime/data target run-loop \
   --task-id TASK-VIS-DASHBOARD --goal-contract-id <GCON_ID> --pack-id <PACK_ID> \
   --candidate-rel-path index.html --workspace-root <WS_ROOT> --eval-dir <EVAL_DIR> \
   --infinite --rest-minutes 5 --sync-active-best-to <LIVE_UI_PATH>
