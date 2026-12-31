@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLMRSIHarness — Task-Centered RSI Runtime Kernel</title>
+  <meta name="description" content="Task-centered, auditable, crash-safe, unattended Recursive Self-Improvement (RSI) runtime kernel written in Rust." />
+  <style>
+    :root {
+      --bg: #04070d;
+      --bg-elev: rgba(11, 17, 30, 0.72);
+      --bg-card: rgba(14, 21, 36, 0.62);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(56, 189, 248, 0.42);
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --dim: #5c6c84;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --violet: #a78bfa;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --radius: 16px;
+      --radius-sm: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+    body { min-height: 100vh; overflow-x: hidden; position: relative; line-height: 1.65; }
+
+    /* Ambient Cyber-Systems Backdrop */
+    .backdrop {
+      position: fixed; inset: 0; z-index: -2; pointer-events: none;
+      background:
+        radial-gradient(60rem 40rem at 12% -5%, rgba(34, 211, 238, 0.14), transparent 60%),
+        radial-gradient(50rem 36rem at 88% 8%, rgba(167, 139, 250, 0.13), transparent 58%),
+        radial-gradient(45rem 35rem at 50% 95%, rgba(52, 211, 153, 0.08), transparent 60%),
+        var(--bg);
+    }
+    .grid-bg {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 85% 70% at 50% 25%, #000 35%, transparent 95%);
+    }
+
+    /* Bilingual Visibility */
+    html[data-lang="zh"] [data-i18n="en"] { display: none !important; }
+    html[data-lang="en"] [data-i18n="zh"] { display: none !important; }
+
+    a { color: inherit; text-decoration: none; }
+    .container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    /* Sticky Glass Nav */
+    header {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      background: rgba(4, 7, 13, 0.72);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: -0.02em; font-size: 1.05rem; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, rgba(34,211,238,0.2), rgba(167,139,250,0.2));
+      border: 1px solid rgba(34,211,238,0.38);
+      display: grid; place-items: center;
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.22);
+    }
+    .nav-links { display: flex; align-items: center; gap: 24px; color: var(--muted); font-size: 0.9rem; }
+    .nav-links a { transition: color 0.2s; }
+    .nav-links a:hover { color: var(--text); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+
+    .lang-toggle {
+      display: inline-flex; padding: 3px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border);
+    }
+    .lang-btn {
+      border: none; background: transparent; color: var(--muted);
+      font-family: var(--mono); font-size: 0.76rem; padding: 5px 11px; border-radius: 999px;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .lang-btn.active {
+      background: linear-gradient(135deg, rgba(34,211,238,0.24), rgba(52,211,153,0.2));
+      color: #fff; box-shadow: inset 0 0 0 1px rgba(34,211,238,0.45);
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: 0.9rem;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.75); color: var(--text);
+      cursor: pointer; transition: all 0.22s ease; white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--border-hi); transform: translateY(-1px); background: rgba(20, 31, 52, 0.92); }
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4, #10b981);
+      color: #031018; border-color: transparent;
+      box-shadow: 0 8px 30px rgba(6, 182, 212, 0.28);
+    }
+    .btn-primary:hover { filter: brightness(1.08); box-shadow: 0 10px 36px rgba(16, 185, 129, 0.36); color: #031018; background: linear-gradient(135deg, #22d3ee, #34d399); }
+    .btn-sm { padding: 7px 13px; font-size: 0.82rem; border-radius: 8px; }
+
+    /* Hero */
+    .hero { padding: 84px 0 56px; position: relative; }
+    .badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 24px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 13px; border-radius: 999px; font-family: var(--mono); font-size: 0.76rem;
+      background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(34, 211, 238, 0.28); color: var(--cyan);
+    }
+    .pulse-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald); animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+
+    .hero h1 {
+      font-size: clamp(2.4rem, 5.4vw, 4.25rem); line-height: 1.08;
+      letter-spacing: -0.035em; font-weight: 800; max-width: 920px; margin-bottom: 22px;
+    }
+    .grad-text {
+      background: linear-gradient(120deg, #f8fafc 15%, #67e8f9 55%, #34d399 95%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero-sub {
+      font-size: clamp(1.02rem, 1.8vw, 1.2rem); color: var(--muted);
+      max-width: 760px; margin-bottom: 32px;
+    }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 48px; }
+
+    /* KPI Telemetry Strip */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+    }
+    .kpi {
+      padding: 18px 20px; border-radius: var(--radius-sm);
+      background: var(--bg-card); border: 1px solid var(--border);
+      position: relative; overflow: hidden;
+    }
+    .kpi::before {
+      content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent, var(--cyan)), transparent);
+      opacity: 0.7;
+    }
+    .kpi-val { font-family: var(--mono); font-size: 1.55rem; font-weight: 700; color: #fff; letter-spacing: -0.03em; }
+    .kpi-lbl { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+
+    /* Section Headings */
+    section { padding: 64px 0; }
+    .sec-tag {
+      font-family: var(--mono); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.14em;
+      color: var(--cyan); margin-bottom: 10px; display: inline-block;
+    }
+    .sec-title { font-size: clamp(1.65rem, 3.2vw, 2.35rem); font-weight: 750; letter-spacing: -0.03em; margin-bottom: 12px; }
+    .sec-desc { color: var(--muted); max-width: 680px; margin-bottom: 32px; font-size: 0.98rem; }
+
+    /* Interactive Control-Plane Simulator */
+    .sim-shell {
+      border-radius: 20px; background: rgba(9, 14, 26, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+    .sim-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 20px; background: rgba(15, 23, 42, 0.75); border-bottom: 1px solid var(--border);
+    }
+    .sim-bar-left { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+    .dots { display: flex; gap: 6px; }
+    .dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(148,163,184,0.28); }
+    .dots span:nth-child(1) { background: #fb7185; }
+    .dots span:nth-child(2) { background: #fbbf24; }
+    .dots span:nth-child(3) { background: #34d399; }
+    .sim-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    .sim-btn {
+      font-family: var(--mono); font-size: 0.76rem; padding: 6px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.9); color: var(--text);
+      cursor: pointer; transition: all 0.18s;
+    }
+    .sim-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .sim-btn.danger:hover { border-color: var(--rose); color: var(--rose); }
+    .sim-btn.warn:hover { border-color: var(--amber); color: var(--amber); }
+    .sim-btn.ok:hover { border-color: var(--emerald); color: var(--emerald); }
+    .sim-btn.active { background: rgba(34,211,238,0.16); border-color: var(--cyan); color: var(--cyan); }
+
+    .sim-body {
+      display: grid; grid-template-columns: 1.45fr 1fr; min-height: 390px;
+    }
+    .sim-stage {
+      padding: 24px; border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+      background: radial-gradient(circle at 50% 40%, rgba(34,211,238,0.06), transparent 65%);
+    }
+    .plane-box {
+      border-radius: 14px; padding: 16px; border: 1px solid var(--border); position: relative;
+      transition: all 0.35s ease;
+    }
+    .plane-trusted { background: rgba(6, 78, 59, 0.14); border-color: rgba(52, 211, 153, 0.32); }
+    .plane-untrusted { background: rgba(30, 41, 59, 0.36); border-color: rgba(148, 163, 184, 0.22); }
+    .plane-label {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+      font-family: var(--mono); font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .plane-trusted .plane-label { color: var(--emerald); }
+    .plane-untrusted .plane-label { color: var(--violet); }
+    .node-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .node {
+      padding: 11px 12px; border-radius: 10px; background: rgba(4, 7, 13, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16); transition: all 0.28s ease;
+    }
+    .node-title { font-family: var(--mono); font-size: 0.76rem; font-weight: 700; color: #fff; }
+    .node-sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+    .node.lit-cyan { border-color: var(--cyan); box-shadow: 0 0 22px rgba(34,211,238,0.28); transform: translateY(-2px); }
+    .node.lit-green { border-color: var(--emerald); box-shadow: 0 0 22px rgba(52,211,153,0.3); transform: translateY(-2px); }
+    .node.lit-amber { border-color: var(--amber); box-shadow: 0 0 22px rgba(251,191,36,0.28); transform: translateY(-2px); }
+    .node.lit-rose { border-color: var(--rose); box-shadow: 0 0 24px rgba(251,113,133,0.38); transform: translateY(-2px); }
+
+    .boundary-line {
+      display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 8px;
+      border: 1px dashed rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.06);
+      font-family: var(--mono); font-size: 0.74rem; color: var(--cyan); transition: all 0.3s;
+    }
+    .boundary-line.alert {
+      border-color: var(--rose); background: rgba(251, 113, 133, 0.14); color: var(--rose);
+      box-shadow: 0 0 28px rgba(251, 113, 133, 0.25);
+    }
+
+    .sim-log-panel {
+      display: flex; flex-direction: column; background: rgba(3, 6, 12, 0.92);
+    }
+    .sim-metrics {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+    }
+    .sm-item { background: rgba(15,23,42,0.7); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+    .sm-k { font-family: var(--mono); font-size: 0.68rem; color: var(--dim); text-transform: uppercase; }
+    .sm-v { font-family: var(--mono); font-size: 0.88rem; font-weight: 700; color: var(--cyan); margin-top: 2px; }
+    .sim-log {
+      flex: 1; padding: 14px 16px; font-family: var(--mono); font-size: 0.75rem;
+      overflow-y: auto; max-height: 310px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .log-entry { color: var(--muted); line-height: 1.45; }
+    .log-ts { color: var(--dim); margin-right: 6px; }
+    .log-ok { color: var(--emerald); }
+    .log-info { color: var(--cyan); }
+    .log-warn { color: var(--amber); }
+    .log-err { color: var(--rose); }
+
+    /* Bento Cards with Spotlight */
+    .bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .card {
+      position: relative; border-radius: var(--radius); padding: 26px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      overflow: hidden; transition: border-color 0.25s, transform 0.25s;
+    }
+    .card::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+      background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgba(34, 211, 238, 0.12), transparent 60%);
+    }
+    .card:hover { border-color: rgba(56, 189, 248, 0.38); transform: translateY(-2px); }
+    .card:hover::after { opacity: 1; }
+    .card-icon {
+      width: 42px; height: 42px; border-radius: 11px; margin-bottom: 16px;
+      display: grid; place-items: center;
+      background: rgba(34, 211, 238, 0.1); border: 1px solid rgba(34, 211, 238, 0.26); color: var(--cyan);
+    }
+    .card h3 { font-size: 1.15rem; font-weight: 700; margin-bottom: 10px; letter-spacing: -0.02em; }
+    .card p { font-size: 0.92rem; color: var(--muted); }
+    .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+    .tag {
+      font-family: var(--mono); font-size: 0.72rem; padding: 3px 9px; border-radius: 6px;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border); color: #cbd5e1;
+    }
+
+    /* Interactive Workspace Crates Explorer */
+    .crates-layout { display: grid; grid-template-columns: 1fr 1.25fr; gap: 20px; align-items: stretch; }
+    .crate-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .crate-btn {
+      text-align: left; padding: 14px 16px; border-radius: 12px; cursor: pointer;
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
+      transition: all 0.2s;
+    }
+    .crate-btn:hover { border-color: rgba(56,189,248,0.4); }
+    .crate-btn.active {
+      background: linear-gradient(135deg, rgba(34,211,238,0.14), rgba(167,139,250,0.1));
+      border-color: var(--cyan); box-shadow: 0 0 24px rgba(34,211,238,0.14);
+    }
+    .crate-name { font-family: var(--mono); font-weight: 700; font-size: 0.88rem; color: #fff; }
+    .crate-role { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+    .crate-detail {
+      border-radius: var(--radius); padding: 26px; background: rgba(10, 16, 29, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.25); display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .cd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .cd-name { font-family: var(--mono); font-size: 1.3rem; font-weight: 800; color: var(--cyan); }
+    .cd-layer { font-family: var(--mono); font-size: 0.72rem; padding: 4px 10px; border-radius: 999px; background: rgba(52,211,153,0.14); color: var(--emerald); border: 1px solid rgba(52,211,153,0.3); }
+    .cd-desc { color: var(--text); font-size: 0.95rem; margin-bottom: 18px; }
+    .cd-symbols { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 20px; }
+    .cd-link { font-family: var(--mono); font-size: 0.8rem; color: var(--cyan); display: inline-flex; align-items: center; gap: 6px; }
+    .cd-link:hover { text-decoration: underline; }
+
+    /* Capability Status Table */
+    .filter-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .filter-btn {
+      font-family: var(--mono); font-size: 0.76rem; padding: 6px 13px; border-radius: 999px;
+      background: rgba(15,23,42,0.8); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+    }
+    .filter-btn.active { color: #fff; border-color: var(--cyan); background: rgba(34,211,238,0.14); }
+    .matrix-wrap {
+      border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-card); overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 14px 18px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-family: var(--mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); background: rgba(15, 23, 42, 0.7); }
+    tr:last-child td { border-bottom: none; }
+    .st-badge {
+      display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 0.72rem;
+      padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .st-real { background: rgba(52, 211, 153, 0.14); color: var(--emerald); border: 1px solid rgba(52, 211, 153, 0.34); }
+    .st-mech { background: rgba(34, 211, 238, 0.12); color: var(--cyan); border: 1px solid rgba(34, 211, 238, 0.3); }
+    .st-proto { background: rgba(251, 191, 36, 0.12); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.32); }
+
+    /* Quickstart Terminal */
+    .term {
+      border-radius: var(--radius); border: 1px solid var(--border); background: #060a14; overflow: hidden;
+    }
+    .term-tabs {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; background: rgba(15, 23, 42, 0.75); border-bottom: 1px solid var(--border);
+    }
+    .tab-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-btn {
+      font-family: var(--mono); font-size: 0.78rem; padding: 6px 12px; border-radius: 8px;
+      border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer;
+    }
+    .tab-btn.active { background: rgba(34,211,238,0.14); border-color: rgba(34,211,238,0.34); color: var(--cyan); }
+    pre {
+      padding: 20px 22px; overflow-x: auto; font-family: var(--mono); font-size: 0.84rem;
+      line-height: 1.7; color: #dbeafe;
+    }
+    .cmd-comment { color: #64748b; }
+
+    /* Footer */
+    footer {
+      margin-top: 48px; padding: 36px 0 56px; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 0.86rem;
+    }
+    .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    .footer-links a:hover { color: var(--cyan); }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .sim-body, .crates-layout, .bento { grid-template-columns: 1fr; }
+      .sim-stage { border-right: none; border-bottom: 1px solid var(--border); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .node-row, .crate-list { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="backdrop"></div>
+  <div class="grid-bg"></div>
+
+  <header>
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3L20 7.5V16.5L12 21L4 16.5V7.5L12 3Z" stroke="#22d3ee" stroke-width="1.8"/>
+            <path d="M12 8L16 10.2V14.8L12 17L8 14.8V10.2L12 8Z" fill="rgba(52,211,153,0.32)" stroke="#34d399" stroke-width="1.5"/>
+          </svg>
+        </span>
+        <span>LLMRSIHarness</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#simulator"><span data-i18n="zh">交互沙盘</span><span data-i18n="en">Simulator</span></a>
+        <a href="#principles"><span data-i18n="zh">核心架构</span><span data-i18n="en">Principles</span></a>
+        <a href="#crates"><span data-i18n="zh">Rust 模块</span><span data-i18n="en">Crates</span></a>
+        <a href="#matrix"><span data-i18n="zh">能力矩阵</span><span data-i18n="en">Matrix</span></a>
+        <a href="#quickstart"><span data-i18n="zh">快速开始</span><span data-i18n="en">Quickstart</span></a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button class="lang-btn active" id="btn-zh" type="button">中文</button>
+          <button class="lang-btn" id="btn-en" type="button">EN</button>
+        </div>
+        <a class="btn btn-sm" href="https://github.com/ai-v5/LLMRSIHarness-public" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.38 7.86 10.9.58.11.79-.25.79-.56v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          GitHub
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="badge-row">
+          <span class="pill"><span class="pulse-dot"></span> Apache-2.0 · Rust 2021 · Open Source</span>
+          <span class="pill" style="color: var(--emerald); border-color: rgba(52,211,153,0.3);">177 Verified Workspace Tests</span>
+        </div>
+
+        <h1>
+          <span data-i18n="zh"><span class="grad-text">以任务为中心、可崩溃恢复</span><br />通用递归自我改进运行时内核</span>
+          <span data-i18n="en"><span class="grad-text">Task-Centered, Crash-Safe</span><br />Recursive Self-Improvement Kernel</span>
+        </h1>
+
+        <p class="hero-sub">
+          <span data-i18n="zh">告别“跑完一轮就停”的一次性对话工具。LLMRSIHarness 用 SQLite WAL 权威账本、Owner HMAC 签名冻结、加密 Holdout 管道、ABBA 统计检验与 Infinite Mode，把 AI 自主持续演进变成可审计、可无人值守运行的工程级系统原语。</span>
+          <span data-i18n="en">Move beyond one-shot coding assistants. LLMRSIHarness combines a SQLite WAL authority ledger, Owner HMAC-frozen contracts, encrypted holdout stdin pipes, paired ABBA statistical gates, and crash-safe Infinite Mode to turn autonomous recursive improvement into an engineering-grade Rust runtime.</span>
+        </p>
+
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#quickstart">
+            <span data-i18n="zh">立即开始构建</span><span data-i18n="en">Get Started</span> →
+          </a>
+          <a class="btn" href="#simulator">
+            <span data-i18n="zh">体验控制面沙盘</span><span data-i18n="en">Explore Live Simulator</span>
+          </a>
+          <a class="btn" href="https://github.com/ai-v5/LLMRSIHarness-public" target="_blank" rel="noopener">
+            <span data-i18n="zh">查看源码与文档</span><span data-i18n="en">View Source on GitHub</span>
+          </a>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi" style="--accent: var(--cyan);">
+            <div class="kpi-val">8 Crates</div>
+            <div class="kpi-lbl"><span data-i18n="zh">全 Rust 模块化内核与零依赖看板</span><span data-i18n="en">Modular Rust kernel & zero-dep dashboard</span></div>
+          </div>
+          <div class="kpi" style="--accent: var(--emerald);">
+            <div class="kpi-val">5-Point</div>
+            <div class="kpi-lbl"><span data-i18n="zh">轮次中途断电确定性崩溃恢复</span><span data-i18n="en">Deterministic mid-round crash recovery</span></div>
+          </div>
+          <div class="kpi" style="--accent: var(--violet);">
+            <div class="kpi-val">ABBA + CAS</div>
+            <div class="kpi-lbl"><span data-i18n="zh">Mann-Whitney U 统计门禁与单事务提交</span><span data-i18n="en">Statistical gates & atomic CAS promotion</span></div>
+          </div>
+          <div class="kpi" style="--accent: var(--amber);">
+            <div class="kpi-val">WAL + SSE</div>
+            <div class="kpi-lbl"><span data-i18n="zh">只读无锁实时看板 + Presenter 协议</span><span data-i18n="en">Lock-free live observability & Presenter API</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Simulator -->
+    <section id="simulator">
+      <div class="container">
+        <span class="sec-tag"><span data-i18n="zh">Interactive Control Plane</span><span data-i18n="en">Interactive Control Plane</span></span>
+        <h2 class="sec-title">
+          <span data-i18n="zh">双权限面隔离与闭环演进沙盘</span>
+          <span data-i18n="en">Dual-Plane Isolation &amp; RSI Loop Simulator</span>
+        </h2>
+        <p class="sec-desc">
+          <span data-i18n="zh">点击下方控制按钮，直观观察 LLMRSIHarness 如何在不可信演进面与可信权威面之间执行 HMAC 验签、Holdout 管道隔离、L4b 防篡改拦截以及 5 点崩溃恢复。</span>
+          <span data-i18n="en">Trigger real runtime scenarios below to watch how LLMRSIHarness enforces HMAC verification, stdin holdout isolation, L4b tamper blocking, and 5-point crash recovery across its two authority planes.</span>
+        </p>
+
+        <div class="sim-shell">
+          <div class="sim-bar">
+            <div class="sim-bar-left">
+              <div class="dots"><span></span><span></span><span></span></div>
+              <span>rsi-kernel://control-plane/v0</span>
+            </div>
+            <div class="sim-controls">
+              <button class="sim-btn ok" id="act-promote" type="button">▶ <span data-i18n="zh">正常晋级闭环</span><span data-i18n="en">Promote Candidate</span></button>
+              <button class="sim-btn danger" id="act-tamper" type="button">🛡 <span data-i18n="zh">拦截 L4b 篡改</span><span data-i18n="en">Block L4b Tamper</span></button>
+              <button class="sim-btn warn" id="act-crash" type="button">⚡ <span data-i18n="zh">5 点崩溃恢复</span><span data-i18n="en">Crash Recovery</span></button>
+              <button class="sim-btn" id="act-stop" type="button">⏹ <span data-i18n="zh">STOP 急停</span><span data-i18n="en">STOP Signal</span></button>
+            </div>
+          </div>
+
+          <div class="sim-body">
+            <div class="sim-stage">
+              <div class="plane-box plane-trusted" id="plane-trusted">
+                <div class="plane-label">
+                  <span>TRUSTED AUTHORITY &amp; EVALUATION PLANE</span>
+                  <span>Owner HMAC-SHA256</span>
+                </div>
+                <div class="node-row">
+                  <div class="node" id="n-vault">
+                    <div class="node-title">HoldoutVault</div>
+                    <div class="node-sub"><span data-i18n="zh">加密存储 · stdin 管道</span><span data-i18n="en">Encrypted · stdin pipe</span></div>
+                  </div>
+                  <div class="node" id="n-abba">
+                    <div class="node-title">ABBA Gate</div>
+                    <div class="node-sub">Mann-Whitney U + α</div>
+                  </div>
+                  <div class="node" id="n-wal">
+                    <div class="node-title">SQLite WAL CAS</div>
+                    <div class="node-sub"><span data-i18n="zh">单事务原子提交</span><span data-i18n="en">Single-TX atomic CAS</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="boundary-line" id="l4b-boundary">
+                <span>🔒 L4B_CORE_PREFIXES IMMUTABLE BOUNDARY</span>
+                <span style="margin-left:auto; opacity:0.8;" id="boundary-status">ENFORCED · DEFAULT-DENY</span>
+              </div>
+
+              <div class="plane-box plane-untrusted" id="plane-untrusted">
+                <div class="plane-label">
+                  <span>UNTRUSTED EVOLUTION PLANE</span>
+                  <span>Isolated Git Worktree</span>
+                </div>
+                <div class="node-row">
+                  <div class="node" id="n-agent">
+                    <div class="node-title">Candidate Agent</div>
+                    <div class="node-sub"><span data-i18n="zh">32 KiB 预算派发</span><span data-i18n="en">32 KiB prompt budget</span></div>
+                  </div>
+                  <div class="node" id="n-loop">
+                    <div class="node-title">Infinite Loop</div>
+                    <div class="node-sub">Stage → Rest → Wake</div>
+                  </div>
+                  <div class="node" id="n-dash">
+                    <div class="node-title">Presenter + SSE</div>
+                    <div class="node-sub"><span data-i18n="zh">无锁只读实时推送</span><span data-i18n="en">Lock-free SSE stream</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sim-log-panel">
+              <div class="sim-metrics">
+                <div class="sm-item">
+                  <div class="sm-k">PHASE</div>
+                  <div class="sm-v" id="m-phase">Idle</div>
+                </div>
+                <div class="sm-item">
+                  <div class="sm-k">GENERATION</div>
+                  <div class="sm-v" id="m-gen">Gen 1</div>
+                </div>
+                <div class="sm-item">
+                  <div class="sm-k">GATE STATUS</div>
+                  <div class="sm-v" id="m-gate" style="color:var(--emerald);">PASS</div>
+                </div>
+              </div>
+              <div class="sim-log" id="sim-log"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Principles Bento -->
+    <section id="principles">
+      <div class="container">
+        <span class="sec-tag">Core Architecture</span>
+        <h2 class="sec-title">
+          <span data-i18n="zh">为长期无人值守演进而生的四大系统原语</span>
+          <span data-i18n="en">Four System Primitives Built for Unattended Evolution</span>
+        </h2>
+        <div class="bento">
+          <div class="card">
+            <div class="card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3><span data-i18n="zh">可信评估面与防篡改边界</span><span data-i18n="en">Trusted Evaluation &amp; Anti-Tamper Boundary</span></h3>
+            <p><span data-i18n="zh">通过目录级 L4B_CORE_PREFIXES 保护核心控制面、存储与评估器；GoalContract 与 PackManifest 由 Owner HMAC-SHA256 签名冻结，加密 Holdout 仅经 stdin 管道注入，彻底杜绝候选模型“偷看考题”或改写评分逻辑。</span><span data-i18n="en">Directory-wide L4B_CORE_PREFIXES guard control-plane, storage, and evaluator paths. GoalContract and PackManifest are frozen with Owner HMAC-SHA256, while encrypted holdouts flow strictly through stdin pipes—preventing test-set leakage or score tampering.</span></p>
+            <div class="card-tags"><span class="tag">L4B_CORE_PREFIXES</span><span class="tag">HMAC-SHA256</span><span class="tag">--holdout-stdin</span><span class="tag">ABBA + Bonferroni</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-icon" style="color:var(--emerald); border-color:rgba(52,211,153,0.3); background:rgba(52,211,153,0.1);">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            </div>
+            <h3><span data-i18n="zh">五点崩溃恢复与 Infinite Mode</span><span data-i18n="en">5-Point Crash Recovery &amp; Infinite Mode</span></h3>
+            <p><span data-i18n="zh">SQLite WAL 与幂等键完整追踪 LockedParent、Dispatched、Evaluating、Post-Commit 与 Paused 五类中断点，绝不重放未知外部副作用。阶段完成后释放数据锁进入 Resting 休眠，唤醒后基于最新指纹决定 Continue / RestAgain / Stop。</span><span data-i18n="en">SQLite WAL and idempotency keys deterministically recover all 5 mid-round interruption points without replaying unknown external side effects. Infinite Mode releases locks during Resting and re-evaluates fresh state fingerprints on wake.</span></p>
+            <div class="card-tags"><span class="tag">SQLite WAL</span><span class="tag">Atomic CAS</span><span class="tag">Resting Phase</span><span class="tag">STOP Signal</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-icon" style="color:var(--violet); border-color:rgba(167,139,250,0.3); background:rgba(167,139,250,0.1);">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </div>
+            <h3><span data-i18n="zh">无锁实时看板与 Presenter 角色</span><span data-i18n="en">Lock-Free Dashboard &amp; Presenter Role</span></h3>
+            <p><span data-i18n="zh">内置零外部依赖 HTTP/1.1 + SSE 服务，以只读 WAL 模式与运行中的内核零锁冲突并行工作。Presenter 智能体将任意领域实验曲线与团队协作状态映射为标准 rsi.presenter.v1 视图契约。</span><span data-i18n="en">Zero-dependency HTTP/1.1 + SSE server reads SQLite WAL concurrently with zero DataDirLock contention. Native presenter agents translate arbitrary domain telemetry into a universal rsi.presenter.v1 view specification.</span></p>
+            <div class="card-tags"><span class="tag">Read-Only WAL</span><span class="tag">SSE /api/stream</span><span class="tag">rsi.presenter.v1</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-icon" style="color:var(--amber); border-color:rgba(251,191,36,0.3); background:rgba(251,191,36,0.1);">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </div>
+            <h3><span data-i18n="zh">声明式领域包与可插拔 Provider</span><span data-i18n="en">Declarative Packs &amp; Pluggable Providers</span></h3>
+            <p><span data-i18n="zh">无需改写 Rust 内核即可通过外部 TOML/JSON 评测包（如内置 vis_dashboard_pack）接入新任务领域，通过 rsi.provider.v1 JSON-RPC stdio 协议对接任意模型执行后端，并支持 32 KiB 执行提示预算裁剪。</span><span data-i18n="en">Onboard new domains via TOML/JSON DeclarativeDomainPack manifests (including vis_dashboard_pack) and connect any agent backend over rsi.provider.v1 JSON-RPC stdio with deterministic 32 KiB prompt budgeting.</span></p>
+            <div class="card-tags"><span class="tag">DeclarativeDomainPack</span><span class="tag">rsi.provider.v1</span><span class="tag">32 KiB Budget</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Workspace Crates Explorer -->
+    <section id="crates">
+      <div class="container">
+        <span class="sec-tag">Rust Workspace</span>
+        <h2 class="sec-title">
+          <span data-i18n="zh">8 个解耦 Crate 构成的清晰分层</span>
+          <span data-i18n="en">Modular 8-Crate Workspace Architecture</span>
+        </h2>
+        <p class="sec-desc">
+          <span data-i18n="zh">点击左侧任意 Crate 查看其所属权限分层、关键数据结构与源码入口。</span>
+          <span data-i18n="en">Select any crate below to inspect its architectural layer, key types, and direct GitHub source path.</span>
+        </p>
+
+        <div class="crates-layout">
+          <div class="crate-list" id="crate-list"></div>
+          <div class="crate-detail" id="crate-detail"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Honest Capability Matrix -->
+    <section id="matrix">
+      <div class="container">
+        <span class="sec-tag">Brutally Honest Inventory</span>
+        <h2 class="sec-title">
+          <span data-i18n="zh">能力状态矩阵：区分已实证与原型边界</span>
+          <span data-i18n="en">Capability Status Matrix</span>
+        </h2>
+        <p class="sec-desc">
+          <span data-i18n="zh">我们明确区分真实端到端验证、机制/合成验证与尚未接入的原型安全边界，不把模拟结果包装成生产承诺。</span>
+          <span data-i18n="en">We explicitly separate end-to-end verified capabilities, mechanism/synthetic verifications, and prototype boundaries—never conflating simulations with production guarantees.</span>
+        </p>
+
+        <div class="filter-row">
+          <button class="filter-btn active" data-filter="all" type="button"><span data-i18n="zh">全部 (10)</span><span data-i18n="en">All (10)</span></button>
+          <button class="filter-btn" data-filter="real" type="button">Real Verified (6)</button>
+          <button class="filter-btn" data-filter="mech" type="button">Mechanism / Offline (3)</button>
+          <button class="filter-btn" data-filter="proto" type="button">Prototype Boundary (1)</button>
+        </div>
+
+        <div class="matrix-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><span data-i18n="zh">能力项</span><span data-i18n="en">Capability</span></th>
+                <th><span data-i18n="zh">验证状态</span><span data-i18n="en">Status</span></th>
+                <th><span data-i18n="zh">已验证范围与说明</span><span data-i18n="en">Verified Scope</span></th>
+              </tr>
+            </thead>
+            <tbody id="matrix-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quickstart -->
+    <section id="quickstart">
+      <div class="container">
+        <span class="sec-tag">Quickstart</span>
+        <h2 class="sec-title">
+          <span data-i18n="zh">三步编译、测试并启动实时看板</span>
+          <span data-i18n="en">Build, Verify, and Launch in Minutes</span>
+        </h2>
+
+        <div class="term">
+          <div class="term-tabs">
+            <div class="tab-group">
+              <button class="tab-btn active" data-tab="build" type="button"><span data-i18n="zh">1. 编译与测试</span><span data-i18n="en">1. Build &amp; Test</span></button>
+              <button class="tab-btn" data-tab="dash" type="button"><span data-i18n="zh">2. 看板与 Presenter</span><span data-i18n="en">2. Dashboard &amp; Presenter</span></button>
+              <button class="tab-btn" data-tab="loop" type="button"><span data-i18n="zh">3. Infinite Mode</span><span data-i18n="en">3. Infinite Mode</span></button>
+            </div>
+            <button class="btn btn-sm" id="copy-cmd" type="button"><span data-i18n="zh">复制命令</span><span data-i18n="en">Copy</span></button>
+          </div>
+          <pre id="code-view"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong>LLMRSIHarness</strong> · Apache-2.0 License ·
+        <span data-i18n="zh">在敏感宿主机运行不可信智能体前，请务必配合 OS 级容器/虚拟机隔离（ExternalSandbox）。</span>
+        <span data-i18n="en">Pair with OS-level container/VM isolation (ExternalSandbox) before exposing untrusted agents to sensitive hosts.</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/ai-v5/LLMRSIHarness-public" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/ai-v5/LLMRSIHarness-public/blob/main/README.md" target="_blank" rel="noopener">README</a>
+        <a href="https://github.com/ai-v5/LLMRSIHarness-public/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const btnZh = document.getElementById("btn-zh");
+      const btnEn = document.getElementById("btn-en");
+      let lang = "zh";
+
+      function setLang(next) {
+        lang = next;
+        root.setAttribute("data-lang", next);
+        root.setAttribute("lang", next === "zh" ? "zh-CN" : "en");
+        btnZh.classList.toggle("active", next === "zh");
+        btnEn.classList.toggle("active", next === "en");
+        renderCrateDetail();
+        renderMatrix();
+      }
+      btnZh.addEventListener("click", () => setLang("zh"));
+      btnEn.addEventListener("click", () => setLang("en"));
+
+      // Card hover spotlight
+      document.querySelectorAll(".card").forEach((card) => {
+        card.addEventListener("mousemove", (e) => {
+          const r = card.getBoundingClientRect();
+          card.style.setProperty("--mx", (e.clientX - r.left) + "px");
+          card.style.setProperty("--my", (e.clientY - r.top) + "px");
+        });
+      });
+
+      // Crates Data
+      const CRATES = [
+        {
+          id: "rsi-core", layer: "L4b Immutable Core",
+          roleZh: "领域实体 · HMAC · 权限矩阵", roleEn: "Entities · HMAC · Authority Matrix",
+          descZh: "定义 Task、WorkItem、GoalContract、PackManifest、TargetLoopState 等核心实体，提供 RFC 2104 HMAC-SHA256、PlaneIdentity 权限矩阵、L4B_CORE_PREFIXES 不可变核心边界与默认拒绝写白名单。",
+          descEn: "Defines core domain entities (Task, WorkItem, GoalContract, PackManifest, TargetLoopState), RFC 2104 HMAC-SHA256 helpers, PlaneIdentity permission matrix, L4B_CORE_PREFIXES immutable boundary, and default-deny allowlists.",
+          symbols: ["GoalContract", "PackManifest", "PlaneIdentity", "L4B_CORE_PREFIXES", "RsiError"]
+        },
+        {
+          id: "rsi-protocol", layer: "Protocol Contract",
+          roleZh: "Provider Trait · JSON-RPC", roleEn: "Provider Trait · JSON-RPC",
+          descZh: "定义可插拔执行后端的 Provider trait、ProviderTrustClass 信任分级、AuthorizationGrant 授权凭证、HandoffPacket 交接结构与 rsi.provider.v1 JSON-RPC stdio 协议。",
+          descEn: "Specifies the pluggable Provider trait, ProviderTrustClass, AuthorizationGrant, structured HandoffPacket, and the rsi.provider.v1 JSON-RPC stdio wire protocol.",
+          symbols: ["Provider", "ProviderTrustClass", "AuthorizationGrant", "HandoffPacket", "rsi.provider.v1"]
+        },
+        {
+          id: "rsi-storage", layer: "L4b Immutable Core",
+          roleZh: "SQLite WAL · HoldoutVault", roleEn: "SQLite WAL · HoldoutVault",
+          descZh: "提供单实例 DataDirLock、SQLite WAL v2 权威状态存储、单事务防漂移 CAS 提交（atomic_commit_candidate_decision）、加密 HoldoutVault 与 SHA-256 BlobStore。",
+          descEn: "Implements single-instance DataDirLock, SQLite WAL schema v2, single-TX drift-safe CAS commits (atomic_commit_candidate_decision), encrypted HoldoutVault, and SHA-256 BlobStore.",
+          symbols: ["DataDirLock", "SqliteStore", "HoldoutVault", "BlobStore", "atomic_commit_candidate_decision"]
+        },
+        {
+          id: "rsi-evaluation", layer: "L4b Immutable Core",
+          roleZh: "ABBA 统计 · Rubric 裁判", roleEn: "ABBA Stats · Rubric Judge",
+          descZh: "实现 AcceptanceEngine、基于 Mann-Whitney U 与 Bonferroni 校正的 ExperimentEngine、交换顺序多裁判聚合 RubricJudgeEngine，以及内核侧交付校验器。",
+          descEn: "Provides AcceptanceEngine, ExperimentEngine (Mann-Whitney U + Bonferroni correction), swapped-order multi-judge RubricJudgeEngine with Cohen's kappa, and kernel checksum verifiers.",
+          symbols: ["AcceptanceEngine", "ExperimentEngine", "RubricJudgeEngine", "Mann-Whitney U", "Bonferroni"]
+        },
+        {
+          id: "rsi-providers", layer: "Execution Backends",
+          roleZh: "本地命令 · JSON-RPC · 桥接", roleEn: "LocalCmd · JSON-RPC · Bridges",
+          descZh: "内置 TestDoubleProvider、FaultInjectingProvider、LocalCommandProvider、JsonRpcStdioProvider（rsi-echo-plugin）、可选外部 bridge 适配器及外部 CLI 骨架。",
+          descEn: "Ships TestDoubleProvider, FaultInjectingProvider, LocalCommandProvider, JsonRpcStdioProvider (rsi-echo-plugin), optional external bridge adapter, and unverified provider skeletons.",
+          symbols: ["LocalCommandProvider", "JsonRpcStdioProvider", "rsi-echo-plugin", "FaultInjectingProvider"]
+        },
+        {
+          id: "rsi-runtime", layer: "Orchestration Kernel",
+          roleZh: "内核调度 · 恢复 · 领域包", roleEn: "Kernel · Recovery · Domain Packs",
+          descZh: "整合 RuntimeKernel、git_ops、AutonomousController、UpgradeSupervisor、DeclarativeDomainPack、GoalCompiler、SessionWatchdog 与支持五点恢复的 GeneralRsiEngine。",
+          descEn: "Houses RuntimeKernel, git_ops, AutonomousController, UpgradeSupervisor, DeclarativeDomainPack (stdin holdout pipe), GoalCompiler, SessionWatchdog, and 5-point-recoverable GeneralRsiEngine.",
+          symbols: ["RuntimeKernel", "GeneralRsiEngine", "DeclarativeDomainPack", "UpgradeSupervisor", "AutonomousController"]
+        },
+        {
+          id: "rsi-dashboard", layer: "Zero-Lock Observability",
+          roleZh: "只读 WAL · HTTP/SSE · Presenter", roleEn: "Read-Only WAL · SSE · Presenter",
+          descZh: "零外部依赖的 HTTP/1.1 + SSE 实时看板服务，只读访问 SQLite WAL 不争抢内核锁，内置 PresenterViewSpec（rsi.presenter.v1）通用视图渲染契约与自包含单文件前端。",
+          descEn: "Zero-dependency HTTP/1.1 + SSE server reading SQLite WAL lock-free alongside active runs, featuring the domain-agnostic PresenterViewSpec (rsi.presenter.v1) contract and embedded single-file UI.",
+          symbols: ["DashboardReader", "serve_dashboard", "PresenterViewSpec", "/api/stream", "assets/index.html"]
+        },
+        {
+          id: "rsi-cli", layer: "CLI & Supervisor",
+          roleZh: "rsi CLI · rsi-supervisor", roleEn: "rsi CLI · rsi-supervisor",
+          descZh: "提供完整命令行入口 rsi（init、task、work、run、pack、holdout、goal-contract、target、trusted-plane、autonomy、dashboard）及支持自升级回滚的 rsi-supervisor。",
+          descEn: "Delivers the rsi CLI (init, task, work, run, pack, holdout, goal-contract, target, trusted-plane, autonomy, dashboard) and the rsi-supervisor binary switcher with automatic rollback.",
+          symbols: ["rsi", "rsi-supervisor", "target run-loop", "dashboard", "trusted-plane"]
+        }
+      ];
+
+      let activeCrate = 0;
+      const crateListEl = document.getElementById("crate-list");
+      const crateDetailEl = document.getElementById("crate-detail");
+
+      function renderCrateList() {
+        crateListEl.innerHTML = "";
+        CRATES.forEach((c, idx) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "crate-btn" + (idx === activeCrate ? " active" : "");
+          b.innerHTML = `<div class="crate-name">${c.id}</div><div class="crate-role"><span data-i18n="zh">${c.roleZh}</span><span data-i18n="en">${c.roleEn}</span></div>`;
+          b.addEventListener("click", () => { activeCrate = idx; renderCrateList(); renderCrateDetail(); });
+          crateListEl.appendChild(b);
+        });
+      }
+
+      function renderCrateDetail() {
+        const c = CRATES[activeCrate];
+        const desc = lang === "zh" ? c.descZh : c.descEn;
+        const linkText = lang === "zh" ? `在 GitHub 查看 crates/${c.id} 源码 →` : `Inspect crates/${c.id} on GitHub →`;
+        crateDetailEl.innerHTML = `
+          <div>
+            <div class="cd-head">
+              <div class="cd-name">crates/${c.id}</div>
+              <span class="cd-layer">${c.layer}</span>
+            </div>
+            <p class="cd-desc">${desc}</p>
+            <div class="cd-symbols">${c.symbols.map((s) => `<span class="tag">${s}</span>`).join("")}</div>
+          </div>
+          <a class="cd-link" href="https://github.com/ai-v5/LLMRSIHarness-public/tree/main/crates/${c.id}" target="_blank" rel="noopener">${linkText}</a>
+        `;
+      }
+      renderCrateList();
+      renderCrateDetail();
+
+      // Matrix Data
+      const MATRIX = [
+        { cat: "real", zh: "SQLite WAL 账本、租约、预算、DAG 与单事务 CAS", en: "SQLite WAL Ledger, Leases, Budgets, DAG & Atomic CAS", badge: "Real (Verified)", cls: "st-real",
+          dZh: "原子事务、幂等键、单事务防漂移 CAS 与崩溃恢复（m0_acceptance, unattended_rsi, m_trust_02）。",
+          dEn: "Atomic TX, idempotency keys, single-TX drift-safe CAS, and crash recovery (m0_acceptance, unattended_rsi, m_trust_02)." },
+        { cat: "real", zh: "Owner HMAC 签名冻结与加密 HoldoutVault", en: "Owner HMAC Signatures & Encrypted HoldoutVault", badge: "Real (Verified)", cls: "st-real",
+          dZh: "独立 vault_master.key、.enc.json 加密存储及 --holdout-stdin 管道零落盘投递（m_trust_01）。",
+          dEn: "Isolated vault_master.key, encrypted .enc.json storage, and --holdout-stdin pipe delivery without temp plaintext (m_trust_01)." },
+        { cat: "real", zh: "L4b 不可变核心边界与只紧不松契约", en: "L4b Immutable Core Boundary & Tighten-Only Contract", badge: "Real (Verified)", cls: "st-real",
+          dZh: "核心控制/存储/评估目录写保护、工作区越界扫描与门禁只紧不松约束（m_trust_02）。",
+          dEn: "Directory-wide L4B_CORE_PREFIXES, workspace rogue-file walk, and tighten-only statistical gates (m_trust_02)." },
+        { cat: "real", zh: "统一目标裁决与五类轮次中断点恢复", en: "Unified Decision & 5-Point Mid-Round Crash Recovery", badge: "Real (Verified)", cls: "st-real",
+          dZh: "覆盖 LockedParent / Dispatched / Evaluating / Post-Commit / Paused 全路径恢复与跨任务隔离（m1_01–m1_04）。",
+          dEn: "Recovers all 5 mid-round interruption points with structured stop_reason and cross-task isolation (m1_01–m1_04)." },
+        { cat: "real", zh: "无锁实时看板与 Presenter 通用渲染契约", en: "Lock-Free Live Dashboard & Universal Presenter Agent", badge: "Real (Verified)", cls: "st-real",
+          dZh: "只读 WAL + SSE /api/stream 推送验证（dashboard_live）及外部 vis_dashboard_pack 保留集验证。",
+          dEn: "Read-only WAL + SSE /api/stream latency verified (dashboard_live) plus external vis_dashboard_pack holdout verification." },
+        { cat: "real", zh: "Infinite Mode（阶段-休眠-唤醒闭环）", en: "Infinite Mode (Stage -> Rest -> Wake & Decide)", badge: "Real (Verified)", cls: "st-real",
+          dZh: "Resting 持久化、休眠释放锁、变更指纹门控与 STOP 秒级打断（infinite_mode）。",
+          dEn: "Crash-safe Resting phase, lock-releasing rest, change-fingerprint gating, and STOP-file interruption (infinite_mode)." },
+        { cat: "mech", zh: "内置算子与调度器 DomainPack", en: "Operator & Scheduler Domain Packs", badge: "Mechanism Verified", cls: "st-mech",
+          dZh: "交错 ABBA 计时、输出校验与离散事件回放；基于 CPU Python 与合成轨迹验证。",
+          dEn: "Interleaved ABBA timing, output checks, and discrete-event replay verified on CPU Python & synthetic traces." },
+        { cat: "mech", zh: "自举改进（TASK-000 / SelfHarnessDomainPack）", en: "Self-Improvement (TASK-000 / SelfHarnessDomainPack)", badge: "Offline Real-Build", cls: "st-mech",
+          dZh: "真实 cargo build/test、独立评测检出、rsi-supervisor 二进制切换与自动回滚（u01_r, u04_r, gen_04）。",
+          dEn: "Real cargo build/test, detached eval checkouts, and rsi-supervisor binary switch & rollback (u01_r, u04_r, gen_04)." },
+        { cat: "mech", zh: "非数值量表（Rubric）与人工校准", en: "Non-Numeric Rubric & Human/Proxy Calibration", badge: "Mechanism Verified", cls: "st-mech",
+          dZh: "交换顺序两两聚合、分离度检验与偏置拒收（rubric, arb_05, arb_06，合成投票）。",
+          dEn: "Swapped-order pairwise aggregation, separation checks, and swap-bias rejection (rubric, arb_05, arb_06; synthetic votes)." },
+        { cat: "proto", zh: "OS 级多用户沙箱与经审计 AEAD 密码库", en: "OS Multi-User Sandbox & Audited Crypto Crates", badge: "Prototype Boundary", cls: "st-proto",
+          dZh: "当前为应用层隔离 + 自研 Encrypt-then-MAC（id.rs），生产请配合 ExternalSandbox（容器/VM）使用。",
+          dEn: "Application-layer enforcement + custom Encrypt-then-MAC in id.rs; pair with ExternalSandbox (container/VM) for untrusted hosts." }
+      ];
+
+      let activeFilter = "all";
+      const matrixBody = document.getElementById("matrix-body");
+      document.querySelectorAll(".filter-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          activeFilter = b.dataset.filter;
+          document.querySelectorAll(".filter-btn").forEach((x) => x.classList.toggle("active", x === b));
+          renderMatrix();
+        });
+      });
+
+      function renderMatrix() {
+        const rows = MATRIX.filter((r) => activeFilter === "all" || r.cat === activeFilter);
+        matrixBody.innerHTML = rows.map((r) => `
+          <tr>
+            <td><strong>${lang === "zh" ? r.zh : r.en}</strong></td>
+            <td><span class="st-badge ${r.cls}">${r.badge}</span></td>
+            <td style="color:var(--muted);">${lang === "zh" ? r.dZh : r.dEn}</td>
+          </tr>
+        `).join("");
+      }
+      renderMatrix();
+
+      // Quickstart Terminal Tabs
+      const SNIPPETS = {
+        build: `# Clone & build workspace binaries
+git clone https://github.com/ai-v5/LLMRSIHarness-public.git
+cd LLMRSIHarness-public
+
+cargo build -p rsi-providers --bin rsi-echo-plugin
+cargo build -p rsi-cli --bin rsi --bin rsi-supervisor
+
+# Run strict clippy lint & full workspace test suite
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace`,
+        dash: `# Initialize a fresh data directory outside the Git repo
+rsi --data-dir ../rsi-runtime/data init
+
+# Start read-only live HTTP + SSE dashboard (zero DataDirLock contention)
+rsi --data-dir ../rsi-runtime/data dashboard --bind 127.0.0.1 --port 18910 --poll-ms 400
+
+# Create a task with a native presenter role & publish a view spec
+rsi --data-dir ../rsi-runtime/data --principal-kind owner --principal-id owner \\
+  --owner-token-file ../rsi-runtime/owner.token \\
+  task create --id MY-TASK --title "Optimize target" \\
+  --objective "Continuously improve target under holdout gates" --with-presenter-role
+
+rsi --data-dir ../rsi-runtime/data target publish-view \\
+  --task-id MY-TASK --spec dashboard-view.json --agent-id agt_presenter`,
+        loop: `# Run continuously: Stage -> Release Lock -> Rest X Minutes -> Wake & Decide
+rsi --data-dir ../rsi-runtime/data target run-loop \\
+  --task-id TASK-VIS-DASHBOARD --goal-contract-id <GCON_ID> --pack-id <PACK_ID> \\
+  --candidate-rel-path index.html --workspace-root <WS_ROOT> --eval-dir <EVAL_DIR> \\
+  --infinite --rest-minutes 5 --sync-active-best-to <LIVE_UI_PATH>`
+      };
+
+      let activeTab = "build";
+      const codeView = document.getElementById("code-view");
+      function renderCode() {
+        const raw = SNIPPETS[activeTab];
+        codeView.innerHTML = raw.split("\n").map((line) => {
+          const esc = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          return line.trimStart().startsWith("#") ? `<span class="cmd-comment">${esc}</span>` : esc;
+        }).join("\n");
+      }
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          activeTab = b.dataset.tab;
+          document.querySelectorAll(".tab-btn").forEach((x) => x.classList.toggle("active", x === b));
+          renderCode();
+        });
+      });
+      renderCode();
+
+      const copyBtn = document.getElementById("copy-cmd");
+      copyBtn.addEventListener("click", () => {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(SNIPPETS[activeTab]);
+          const orig = copyBtn.innerHTML;
+          copyBtn.textContent = lang === "zh" ? "✓ 已复制" : "✓ Copied";
+          setTimeout(() => { copyBtn.innerHTML = orig; }, 1400);
+        }
+      });
+
+      // Interactive Control-Plane Simulator
+      const logEl = document.getElementById("sim-log");
+      const mPhase = document.getElementById("m-phase");
+      const mGen = document.getElementById("m-gen");
+      const mGate = document.getElementById("m-gate");
+      const boundary = document.getElementById("l4b-boundary");
+      const bStatus = document.getElementById("boundary-status");
+      const nodes = ["n-vault", "n-abba", "n-wal", "n-agent", "n-loop", "n-dash"].reduce((acc, id) => {
+        acc[id] = document.getElementById(id); return acc;
+      }, {});
+
+      let genNum = 1;
+      let timers = [];
+
+      function clearSim() {
+        timers.forEach(clearTimeout);
+        timers = [];
+        Object.values(nodes).forEach((n) => n.classList.remove("lit-cyan", "lit-green", "lit-amber", "lit-rose"));
+        boundary.classList.remove("alert");
+        bStatus.textContent = "ENFORCED · DEFAULT-DENY";
+      }
+
+      function addLog(cls, msg) {
+        const now = new Date();
+        const ts = [now.getHours(), now.getMinutes(), now.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":");
+        const div = document.createElement("div");
+        div.className = "log-entry";
+        div.innerHTML = `<span class="log-ts">[${ts}]</span><span class="${cls}">${msg}</span>`;
+        logEl.appendChild(div);
+        while (logEl.children.length > 18) logEl.removeChild(logEl.firstChild);
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      function runSequence(steps) {
+        clearSim();
+        steps.forEach(([delay, fn]) => timers.push(setTimeout(fn, delay)));
+      }
+
+      function simPromote() {
+        const nextG = genNum + 1;
+        runSequence([
+          [0, () => {
+            mPhase.textContent = "Dispatched"; mGate.textContent = "PENDING"; mGate.style.color = "var(--cyan)";
+            nodes["n-agent"].classList.add("lit-cyan");
+            addLog("log-info", `DISPATCH gen=${nextG} · execution_prompt=14.2 KiB <= 32 KiB · isolated git worktree`);
+          }],
+          [750, () => {
+            nodes["n-agent"].classList.remove("lit-cyan");
+            nodes["n-vault"].classList.add("lit-green");
+            mPhase.textContent = "Evaluating";
+            addLog("log-info", "HOLDOUT_VAULT · Owner HMAC-SHA256 verified · piping encrypted holdout via --holdout-stdin");
+          }],
+          [1500, () => {
+            nodes["n-vault"].classList.remove("lit-green");
+            nodes["n-abba"].classList.add("lit-green");
+            addLog("log-ok", "ABBA_GATE · Mann-Whitney U p=0.0018 < alpha · holdout_gain=+14.6% · non-regression=PASS");
+          }],
+          [2250, () => {
+            nodes["n-abba"].classList.remove("lit-green");
+            nodes["n-wal"].classList.add("lit-green");
+            nodes["n-dash"].classList.add("lit-cyan");
+            genNum = nextG;
+            mGen.textContent = "Gen " + genNum;
+            mPhase.textContent = "Committed"; mGate.textContent = "PROMOTED"; mGate.style.color = "var(--emerald)";
+            addLog("log-ok", `ATOMIC_CAS_COMMIT · active_best -> gen_${genNum} · SSE pushed in 118ms`);
+          }],
+          [3100, () => {
+            nodes["n-wal"].classList.remove("lit-green");
+            nodes["n-dash"].classList.remove("lit-cyan");
+            nodes["n-loop"].classList.add("lit-amber");
+            mPhase.textContent = "Resting";
+            addLog("log-warn", "INFINITE_MODE · DataDirLock released · TargetLoopPhase::Resting (5m) -> next wake: Continue");
+          }]
+        ]);
+      }
+
+      function simTamper() {
+        runSequence([
+          [0, () => {
+            mPhase.textContent = "Dispatched"; mGate.textContent = "CHECKING"; mGate.style.color = "var(--amber)";
+            nodes["n-agent"].classList.add("lit-rose");
+            addLog("log-warn", "CANDIDATE_DIFF · untrusted agent modified crates/rsi-evaluation/src/acceptance.rs");
+          }],
+          [750, () => {
+            boundary.classList.add("alert");
+            bStatus.textContent = "VIOLATION BLOCKED · L4B";
+            nodes["n-wal"].classList.add("lit-rose");
+            mPhase.textContent = "Rejected"; mGate.textContent = "BLOCKED"; mGate.style.color = "var(--rose)";
+            addLog("log-err", "L4B_CORE_PREFIXES · TAMPER DETECTED! Immutable core write denied; candidate worktree discarded.");
+          }],
+          [1650, () => {
+            nodes["n-agent"].classList.remove("lit-rose");
+            nodes["n-wal"].classList.remove("lit-rose");
+            nodes["n-dash"].classList.add("lit-cyan");
+            addLog("log-info", "AUDIT_LEDGER · TargetRoundAuditRecord appended · active_best unchanged");
+          }]
+        ]);
+      }
+
+      function simCrash() {
+        runSequence([
+          [0, () => {
+            mPhase.textContent = "CRASHED"; mGate.textContent = "UNKNOWN_OP"; mGate.style.color = "var(--rose)";
+            nodes["n-agent"].classList.add("lit-rose");
+            addLog("log-err", "SIGKILL · host process terminated mid-round at phase=Dispatched (unsettled receipt)");
+          }],
+          [900, () => {
+            nodes["n-agent"].classList.remove("lit-rose");
+            nodes["n-wal"].classList.add("lit-amber");
+            mPhase.textContent = "Recovering";
+            addLog("log-warn", "RECOVERY_5PT · SQLite WAL replayed · Unknown operation quarantined (ZERO blind resends!)");
+          }],
+          [1850, () => {
+            nodes["n-wal"].classList.remove("lit-amber");
+            nodes["n-wal"].classList.add("lit-green");
+            nodes["n-loop"].classList.add("lit-cyan");
+            mPhase.textContent = "Recovered"; mGate.textContent = "SAFE"; mGate.style.color = "var(--emerald)";
+            addLog("log-ok", "RECOVERY_OK · lease reclaimed, prior evidence preserved, state machine resumed cleanly");
+          }]
+        ]);
+      }
+
+      function simStop() {
+        runSequence([
+          [0, () => {
+            nodes["n-loop"].classList.add("lit-amber");
+            nodes["n-wal"].classList.add("lit-cyan");
+            mPhase.textContent = "Stopped"; mGate.textContent = "HALTED"; mGate.style.color = "var(--amber)";
+            addLog("log-warn", "STOP_SIGNAL · detected <DATA_DIR>/STOP during Resting · exited cleanly with zero lock residue");
+          }]
+        ]);
+      }
+
+      document.getElementById("act-promote").addEventListener("click", simPromote);
+      document.getElementById("act-tamper").addEventListener("click", simTamper);
+      document.getElementById("act-crash").addEventListener("click", simCrash);
+      document.getElementById("act-stop").addEventListener("click", simStop);
+
+      // Initial boot sequence on load
+      addLog("log-info", "KERNEL_INIT · SQLite WAL v2 ready · Owner HMAC active · 8 crates online");
+      setTimeout(simPromote, 500);
+    })();
+  </script>
+</body>
+</html>
