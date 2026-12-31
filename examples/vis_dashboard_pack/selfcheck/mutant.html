@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html>
+<head><title>Mutant Unsafe HTML</title></head>
+<body>
+  <div id="out"></div>
+  <script>
+    // Mutated: stripped escapeHtml and uses document.write!
+    document.write('<p>unsafe</p>');
+  </script>
+</body>
+</html>

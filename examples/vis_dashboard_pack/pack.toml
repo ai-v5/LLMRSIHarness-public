@@ -1,0 +1,19 @@
+domain_id = "vis-dashboard-pack"
+version = "1.0.0"
+target_type = "CodeFile"
+evaluator_program = "python"
+evaluator_args = []
+evaluator_script_path = "examples/vis_dashboard_pack/eval_dashboard.py"
+holdout_id = "vis_holdout_1"
+require_holdout = true
+holdout_via_stdin = true
+timeout_secs = 90
+
+[metric_spec]
+primary_metric_name = "ui_quality_score"
+unit = "score"
+direction = "HigherIsBetter"
+min_relative_gain = 0.20
+min_samples = 5
+alpha = 0.05
+hard_constraints = []

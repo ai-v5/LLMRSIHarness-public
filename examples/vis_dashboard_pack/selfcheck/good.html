@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>RSI Reference Good View</title>
+  <style>body { font-family: sans-serif; }</style>
+</head>
+<body>
+  <svg id="agent_graph" width="400" height="200"><g></g></svg>
+  <svg id="trend_chart" width="400" height="120"><polyline points="0,10 100,20"/></svg>
+  <div id="timeline"></div>
+  <div id="presenter"></div>
+  <script>
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    var es = new EventSource('/api/stream');
+    function loadTask(id) {
+      fetch('/api/tasks/' + encodeURIComponent(id))
+        .then(function (r) { return r.json(); })
+        .then(function (snap) {
+          var g = snap.agent_graph || { nodes: [], edges: [] };
+          var exps = snap.experiments || snap.round_history || [];
+          var wi = snap.work_items || [];
+          var rn = snap.runs || [];
+          var op = snap.operations || [];
+          var ev = snap.events || [];
+          var pv = snap.presenter_view || {};
+          var kpis = pv.kpis || [];
+          var secs = pv.sections || [];
+          var kindCheck = ["table", "series", "flow", "callout"];
+          document.getElementById('presenter').textContent = escapeHtml(JSON.stringify({g:g, exps:exps, wi:wi, rn:rn, op:op, ev:ev, kpis:kpis, secs:secs, kinds:kindCheck}));
+        });
+    }
+    es.addEventListener('snapshot', function () {});
+  </script>
+</body>
+</html>

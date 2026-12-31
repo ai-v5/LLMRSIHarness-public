@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LLMRSIHarness 实时仪表盘 · Real-Time Dashboard</title>
+<style>
+:root{--bg:#08111f;--panel:#111f36;--panel2:#172946;--line:#263e63;--text:#e8f0ff;--muted:#8fa8ca;--accent:#38bdf8;--good:#34d399;--warn:#fbbf24;--bad:#fb7185;--purple:#a78bfa;--pink:#f472b6;--radius:14px}
+*{box-sizing:border-box} html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;color:var(--text);font:14px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:radial-gradient(1100px 500px at 85% -10%,#12305a 0,transparent 60%),radial-gradient(900px 450px at -10% 10%,#0f2b46 0,transparent 55%),var(--bg);user-select:text;-webkit-user-select:text}
+body.fleet-mode{height:100vh;overflow:hidden;display:flex;flex-direction:column}
+body.fleet-mode main{flex:1;min-height:0;width:100%;max-width:1680px;padding:10px 18px 12px;overflow:hidden;display:flex;flex-direction:column}
+.fleet-screen{height:100%;min-height:0;display:grid;grid-template-rows:auto auto 1fr;gap:10px}
+.fleet-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.fkpi{padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(23,41,70,.86),rgba(15,28,50,.92))}
+.fkpi .k{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fkpi .v{font-size:17px;font-weight:750;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mini-tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.mini-card{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:linear-gradient(160deg,#152946,#0f1d34 70%);cursor:pointer;transition:border-color .15s,transform .12s}
+.mini-card:hover,.mini-card:focus-visible{border-color:#38bdf8;transform:translateY(-1px)}
+.mini-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.light-wrap{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;white-space:nowrap}
+.led{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}
+.led.running{background:#34d399;box-shadow:0 0 8px #34d399;animation:pulse 1.5s infinite}
+.led.blocked{background:#fbbf24;box-shadow:0 0 8px #fbbf24}
+.led.sleeping{background:#64748b}
+.led.done{background:#38bdf8;box-shadow:0 0 6px #38bdf8}
+.led.failed{background:#fb7185;box-shadow:0 0 8px #fb7185}
+.mini-id{font:11.5px/1.25 ui-monospace,Consolas,monospace;font-weight:700;color:#e0f2fe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-meta{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mini-bar{height:5px;border-radius:99px;background:#0a1628;border:1px solid rgba(38,62,99,.7);overflow:hidden}
+.mini-bar span{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#34d399)}
+.fleet-bottom{min-height:0;display:grid;grid-template-columns:1.1fr 1fr;gap:10px}
+.fcol{min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(23,41,70,.86),rgba(15,28,50,.92))}
+.fcol-body{min-height:0;flex:1;overflow-y:auto;padding-right:2px}
+.sel{background:#0c2740;color:#7dd3fc;border:1px solid #1e4e73;border-radius:6px;padding:2px 6px;font:11px/1.3 inherit;font-weight:600;cursor:pointer}
+.tcard,.panel,table,th,td,.ev,.payload,.md,code,.mono{user-select:text;-webkit-user-select:text}
+.copy-btn{display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 6px;border-radius:6px;border:1px solid rgba(61,127,174,.55);background:rgba(14,27,49,.85);color:#7dd3fc;font:11px/1.4 ui-monospace,Consolas,monospace;cursor:pointer;vertical-align:middle;user-select:none;-webkit-user-select:none}
+.copy-btn:hover{border-color:#7dd3fc;background:#142843;color:#e0f2fe}
+.copy-btn.copied{border-color:#34d399;color:#6ee7b7;background:#0b2b23}
+.mono{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:12px}
+.top{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 24px;background:rgba(8,17,31,.84);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px} .logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-weight:800;color:#04121f;background:linear-gradient(135deg,#5eead4,#38bdf8);box-shadow:0 0 24px rgba(56,189,248,.35)}
+h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.2px} h1 span{font-weight:400;color:var(--muted);margin-left:6px;font-size:12px} .sub{font-size:11px;color:var(--muted);margin-top:1px}
+.hstat{display:flex;gap:8px;flex-wrap:wrap;align-items:center} main{max-width:1440px;margin:0 auto;padding:22px 24px 56px}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:#0e1b31;color:var(--muted);font-size:11px;font-weight:600;line-height:1.5;white-space:nowrap}
+.pill.info{color:#7dd3fc;border-color:#1e4e73;background:#0c2740} .pill.good{color:#6ee7b7;border-color:#1d5c48;background:#0b2b23} .pill.warn{color:#fcd34d;border-color:#66501a;background:#2c220c} .pill.bad{color:#fda4af;border-color:#703342;background:#33131d} .pill.neutral{color:#cbd5e1}
+.conn{font-weight:700} .conn.live{color:#6ee7b7;border-color:#1d5c48;background:#0b2b23}
+.conn.live::before{content:"";width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399;animation:pulse 1.6s infinite}
+.conn.connecting{color:#fcd34d;border-color:#66501a;background:#2c220c} .conn.down{color:#fda4af;border-color:#703342;background:#33131d} .conn.connecting::before,.conn.down::before{content:"";width:7px;height:7px;border-radius:50%;background:#fbbf24}
+@keyframes pulse{50%{opacity:.35}}
+.view{display:flex;flex-direction:column;gap:18px} .hero{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap} .hero h2{margin:0;font-size:22px;letter-spacing:.2px} .hero p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px} .stat,.panel{background:linear-gradient(180deg,rgba(23,41,70,.86),rgba(15,28,50,.92));border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.stat{padding:14px 16px} .stat .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px} .stat .v{font-size:23px;font-weight:750;margin-top:3px;font-variant-numeric:tabular-nums}
+.panel{padding:18px} .sec-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.sec-h h2,.sec-h h3{margin:0;font-size:15px;font-weight:700;letter-spacing:.2px} .sec-h .sub2{font-size:11.5px;color:var(--muted);font-weight:400;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px} .tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(350px,1fr));gap:14px}
+.tcard{position:relative;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(160deg,#152946,#0f1d34 65%);cursor:pointer;outline:none;transition:transform .15s,border-color .15s,box-shadow .15s}
+.tcard:hover,.tcard:focus-visible{transform:translateY(-2px);border-color:#3d7fae;box-shadow:0 12px 32px rgba(14,116,144,.25)}
+.tcard-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start} .tcard-id{font:11px ui-monospace,Consolas,monospace;color:#7dd3fc;word-break:break-all} .tcard h3{margin:3px 0 0;font-size:15px;line-height:1.35}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px} .kv .cell{min-width:0;padding:7px 9px;border-radius:9px;border:1px solid rgba(38,62,99,.7);background:rgba(8,17,31,.45)} .kv .lb{display:block;font-size:10.5px;color:var(--muted)} .kv .vl{font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
+.tcard-foot{display:flex;justify-content:space-between;gap:8px;padding-top:9px;border-top:1px dashed rgba(38,62,99,.8);font-size:11px;color:var(--muted)} .go{color:#7dd3fc;font-weight:600}
+.tbl-wrap{overflow-x:auto;border:1px solid rgba(38,62,99,.7);border-radius:10px} table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{padding:8px 10px;text-align:left;background:#0d1a30;color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.3px;white-space:nowrap;border-bottom:1px solid var(--line)} td{padding:8px 10px;border-bottom:1px solid rgba(38,62,99,.5);vertical-align:top;overflow-wrap:anywhere}
+tr:last-child td{border-bottom:0} tbody tr:hover{background:rgba(56,189,248,.05)} .empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:10px;font-size:12.5px}
+.ev-list{display:flex;flex-direction:column;gap:8px;max-height:430px;overflow:auto;padding-right:4px} .ev{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:8px 10px;border:1px solid rgba(38,62,99,.65);border-radius:9px;background:rgba(8,17,31,.4);font-size:12px} .ev .payload{flex-basis:100%;color:var(--muted);font:11px ui-monospace,Consolas,monospace;word-break:break-all}
+.link{background:none;border:0;color:#7dd3fc;cursor:pointer;padding:0;text-align:left} .link:hover{text-decoration:underline} .btn{background:#142843;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:7px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer} .btn:hover{border-color:#3d7fae;color:#7dd3fc}
+.crumb{display:flex;align-items:center;gap:12px;flex-wrap:wrap} .taskhead{display:flex;flex-direction:column;gap:12px} .taskhead h2{margin:0;font-size:21px} .badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px} .metric{padding:9px 11px;border:1px solid rgba(38,62,99,.7);border-radius:10px;background:rgba(8,17,31,.45)} .metric .lb{font-size:10.5px;color:var(--muted)} .metric .vl{margin-top:2px;font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.pv-title{margin:4px 0 6px;font-size:20px;line-height:1.35} .md{color:#d7e3f7;font-size:13px} .md h4{margin:12px 0 4px;font-size:13.5px;color:#eef5ff} .md p{margin:6px 0} .md ul{margin:6px 0;padding-left:20px} .md li{margin:3px 0} .md code{padding:1px 5px;border:1px solid var(--line);border-radius:5px;background:#0a1628;color:#7dd3fc;font:12px ui-monospace,Consolas,monospace}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px} .kpi{padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:#0d1a30} .kpi .lb{font-size:11px;color:var(--muted)} .kpi .val{margin-top:2px;font-size:21px;font-weight:750;font-variant-numeric:tabular-nums} .kpi .unit{margin-left:4px;font-size:12px;font-weight:500;color:var(--muted)} .kpi .delta{margin-top:2px;font-size:11px;color:var(--muted)}
+.kpi.good{border-left:3px solid var(--good)} .kpi.bad{border-left:3px solid var(--bad)} .kpi.warn{border-left:3px solid var(--warn)} .kpi.info{border-left:3px solid var(--accent)}
+.section-block{margin-top:16px} .section-block>h4{margin:0 0 8px;font-size:13px;color:#cfe0f8}
+.callout{padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;background:rgba(8,17,31,.45)} .callout.warn{border-left-color:var(--warn)} .callout.bad{border-left-color:var(--bad)} .callout.good{border-left-color:var(--good)} .callout.neutral{border-left-color:#64748b} .callout h4{margin:0 0 4px;font-size:13px}
+.chart{margin-top:4px} .chart svg{display:block;width:100%;height:auto;border:1px solid rgba(38,62,99,.6);border-radius:10px;background:#0a1628} .legend{display:flex;flex-wrap:wrap;gap:12px;margin:8px 2px 0;font-size:11.5px;color:var(--muted)} .legend i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:3px;vertical-align:-1px}
+.bars{display:grid;gap:10px} .brow{display:flex;flex-direction:column;gap:4px} .brow .top{display:flex;justify-content:space-between;gap:8px;font-size:12px} .brow .top span:last-child{color:var(--muted);font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:99px;border:1px solid rgba(38,62,99,.6);background:#0a1628;overflow:hidden} .bar span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#5eead4)} .bar.warn span{background:linear-gradient(90deg,#f59e0b,#fbbf24)} .bar.bad span{background:linear-gradient(90deg,#e11d48,#fb7185)} .graph{margin-top:4px}
+svg text{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif} svg .ax{fill:#8fa8ca;font-size:10px} svg .gl{stroke:#1d3454;stroke-width:1;stroke-dasharray:3 4} svg .zl{stroke:#36557f;stroke-width:1.2} svg .el{fill:none;stroke:#6b8db8;stroke-width:1.6} svg .elb{fill:#9db7d8;font-size:9.5px;paint-order:stroke;stroke:#0a1628;stroke-width:3px;stroke-linejoin:round} svg .nl{fill:#eef5ff;font-size:12.5px;font-weight:650} svg .ns{font-size:9.5px;font-weight:600} svg .nm{fill:#93aacb;font-size:10px}
+@media(max-width:1050px){body.fleet-mode{height:auto;overflow:auto}body.fleet-mode main{overflow:visible}.fleet-screen{height:auto;grid-template-rows:auto}.fleet-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.fleet-bottom{grid-template-columns:1fr}}
+@media(max-width:720px){main{padding:16px 12px 40px}.top{padding:10px 12px}.grid,.tasks,.fleet-kpis{grid-template-columns:1fr}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="logo">RSI</div><div><h1>LLMRSIHarness <span>实时仪表盘 · Real-Time Dashboard</span></h1><div class="sub" id="release">active_release · —</div></div></div>
+  <div class="hstat"><span id="selpause" class="pill warn" style="display:none">选择文本中 · 暂停刷新</span><label class="pill info" style="gap:5px"><span>后台刷新</span><select id="refreshSel" class="sel" title="全局后台缓存刷新频率"><option value="15">15s</option><option value="30">30s</option><option value="60" selected>1m</option><option value="120">2m</option><option value="300">5m</option><option value="600">10m</option></select></label><button id="forceRefreshBtn" class="btn" type="button" style="padding:3px 9px;font-size:11px">立即刷新</button><span id="conn" class="pill conn connecting">连接中 Connecting</span><span id="seq" class="pill">event_seq —</span><span id="clock" class="pill">缓存 Cached · —</span></div>
+</header>
+<main id="app"><div class="view"><div class="empty">加载中 Loading…</div></div></main>
+<script>
+(function(){
+'use strict';
+const app=document.getElementById('app');
+let overview=null,task=null,es=null,current=null,uid=0,seq=0,dataSeq=-1,pointerDown=false,pendingRender=false;
+function hasActiveSelection(){const s=window.getSelection?window.getSelection():null;return !!(s&&s.toString().trim().length>0);}
+function setSelPause(paused){const b=document.getElementById('selpause');if(b)b.style.display=paused?'inline-flex':'none';}
+function safeRender(fn){if(pointerDown||hasActiveSelection()){pendingRender=true;updMeta(current?task:overview);setSelPause(true);return;}pendingRender=false;setSelPause(false);fn();}
+function copyBtn(text){const raw=text==null?'':String(text);if(!raw)return '';return `<button class="copy-btn" type="button" data-copy="${escapeHtml(raw)}" title="复制 Copy">复制</button>`;}
+function copyText(text,btn){
+  const done=()=>{if(!btn)return;const orig=btn.textContent;btn.classList.add('copied');btn.textContent='✓';setTimeout(()=>{btn.classList.remove('copied');btn.textContent=orig;},1200);};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(()=>{fallbackCopy(text);done();});}
+  else{fallbackCopy(text);done();}
+}
+function fallbackCopy(text){const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(ta);}
+
+function escapeHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+const fm=v=>v==null||v===''?'—':(typeof v==='number'?(isFinite(v)?(Number.isInteger(v)?String(v):v.toFixed(3).replace(/\.?0+$/,'')):'—'):String(v));
+const fg=v=>{const n=Number(v);return v==null||v===''||!isFinite(n)?'—':(n>0?'+':'')+(n*100).toFixed(2)+'%';};
+const ft=v=>{if(!v)return '—';const d=new Date(v);return isNaN(d)?String(v):d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});};
+const fj=v=>{if(v==null)return '—';if(typeof v==='string')return v;try{return JSON.stringify(v);}catch(e){return String(v);}};
+const fms=v=>{const n=Number(v);if(v==null||!isFinite(n))return '—';return n>=60000?(n/60000).toFixed(1)+'m':n>=1000?(n/1000).toFixed(1)+'s':n+'ms';};
+const fcost=v=>{const n=Number(v);return v==null||!isFinite(n)?'—':'$'+(n/1e6).toFixed(3);};
+const ftok=v=>{const n=Number(v);if(v==null||!isFinite(n))return '—';if(n>=1e6)return (n/1e6).toFixed(2)+'M';if(n>=1e3)return (n/1e3).toFixed(1)+'K';return String(Math.round(n));};
+const clip=(s,units)=>{s=String(s==null?'':s);let w=0,out='';for(const ch of s){const cw=/[^\u0000-\u00ff]/.test(ch)?2:1;if(w+cw>units)return out+'…';w+=cw;out+=ch;}return out;};
+const tone=v=>{const s=String(v==null?'':v).toLowerCase();if(/reject|fail|error|cancel|critical|danger|bad|exhaust|exceed|timeout/.test(s))return 'bad';if(/block|wait|hold|review|warn|stop|reconnect|no_gain|paused|unresolved|rest/.test(s))return 'warn';if(/done|complete|success|pass|accept|confirm|closed|ok|good|stable|promot|continue/.test(s))return 'good';if(/run|active|progress|working|live|dispatching|queued|pending|starting|info|open/.test(s))return 'info';return 'neutral';};
+const pill=(v,t)=>{const label=v==null||v===''?'—':String(v);return `<span class="pill ${t||tone(v)}">${escapeHtml(label)}</span>`;};
+const setText=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v==null?'—':String(v);};
+function setConn(state){const b=document.getElementById('conn');if(!b)return;const m={live:['live','实时 LIVE'],connecting:['connecting','连接中 Connecting'],down:['down','重连中 Reconnecting']};const x=m[state]||m.connecting;b.className='pill conn '+x[0];b.textContent=x[1];}
+function setSeq(n){const v=Number(n);if(!isFinite(v))return;seq=Math.max(seq,v);setText('seq','event_seq '+seq);}
+function acceptSeq(n){if(n==null)return true;const v=Number(n);if(!isFinite(v))return true;if(v<dataSeq)return false;dataSeq=v;return true;}
+function updMeta(d){setText('release','active_release · '+fm(d&&d.active_release));setText('clock','缓存 Cached · '+ft(d&&d.generated_at));if(d&&d.event_seq!=null)setSeq(d.event_seq);const sel=document.getElementById('refreshSel');if(sel&&d&&d.cache_refresh_secs>0){const v=String(d.cache_refresh_secs);if([...sel.options].some(o=>o.value===v))sel.value=v;}}
+
+function md(src){
+  let s=escapeHtml(src==null?'':String(src));
+  s=s.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+  const out=[];let inList=false;
+  for(const ln of s.split(/\r?\n/)){
+    const li=ln.match(/^\s*[-*]\s+(.*)$/);
+    if(li){if(!inList){out.push('<ul>');inList=true;}out.push('<li>'+li[1]+'</li>');continue;}
+    if(inList){out.push('</ul>');inList=false;}
+    if(!ln.trim())continue;
+    const h=ln.match(/^#{1,6}\s+(.*)$/);
+    out.push(h?'<h4>'+h[1]+'</h4>':'<p>'+ln+'</p>');
+  }
+  if(inList)out.push('</ul>');
+  return out.join('');
+}
+function tbl(headers,rows,emptyText){
+  if(!rows||!rows.length)return `<div class="empty">${escapeHtml(emptyText||'暂无数据 No data')}</div>`;
+  return `<div class="tbl-wrap"><table><thead><tr>${headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+
+function graphSvg(nodes,edges,flow){
+  const raw=Array.isArray(nodes)?nodes.filter(n=>n&&n.id!=null):[];
+  if(!raw.length)return '<div class="empty">暂无关系数据 No graph data</div>';
+  const ns=raw.map(n=>{
+    const kind=String(n.kind||n.role||''),role=String(n.role||'');let meta='';
+    if(n.meta!=null)meta=fj(n.meta);else if(n.detail!=null)meta=String(n.detail);
+    if(role&&kind&&role!==kind)meta=role+(meta?' · '+meta:'');
+    return {id:String(n.id),label:String(n.label==null?n.id:n.label),badge:flow?'':kind,status:String(n.status||''),meta};
+  });
+  const byId={};ns.forEach(n=>byId[n.id]=n);
+  const es=(Array.isArray(edges)?edges:[]).filter(e=>e&&byId[String(e.from)]&&byId[String(e.to)]).map(e=>({from:String(e.from),to:String(e.to),label:e.label==null?'':String(e.label)}));
+  const adj={},indeg={},depth={};ns.forEach(n=>{adj[n.id]=[];indeg[n.id]=0;depth[n.id]=0;});
+  es.forEach(e=>{if(e.from!==e.to){adj[e.from].push(e.to);indeg[e.to]++;}});
+  const q=ns.filter(n=>indeg[n.id]===0).map(n=>n.id);
+  while(q.length){const u=q.shift();for(const v of adj[u]){if(depth[v]<depth[u]+1)depth[v]=depth[u]+1;if(--indeg[v]===0)q.push(v);}}
+  let maxD=0;ns.forEach(n=>{if(depth[n.id]>maxD)maxD=depth[n.id];});ns.forEach(n=>{if(indeg[n.id]>0)depth[n.id]=++maxD;});
+  const layers={};ns.forEach(n=>{(layers[depth[n.id]]=layers[depth[n.id]]||[]).push(n);});
+  const keys=Object.keys(layers).map(Number).sort((a,b)=>a-b),lmap={};keys.forEach((k,i)=>lmap[k]=i);
+  const L=keys.length;let maxR=0;keys.forEach(k=>{if(layers[k].length>maxR)maxR=layers[k].length;});
+  const NW=200,NH=74,COLW=250,GAPY=18,PX=24,PY=24;
+  const baseW=PX*2+(L-1)*COLW+NW,W=Math.max(620,baseW),ox=(W-baseW)/2,H=Math.max(150,PY*2+maxR*NH+(maxR-1)*GAPY),pos={};
+  keys.forEach((k,li)=>{const arr=layers[k],colH=arr.length*NH+(arr.length-1)*GAPY,y0=PY+Math.max(0,(H-PY*2-colH)/2);arr.forEach((n,i)=>{pos[n.id]={x:ox+PX+li*COLW+NW/2,y:y0+i*(NH+GAPY)+NH/2,li,w:NW,h:NH};});});
+  const mid='ar'+(++uid);
+  const roleColor=b=>{const s=b.toLowerCase();if(s.includes('owner'))return '#fbbf24';if(s.includes('kernel'))return '#a78bfa';if(s.includes('presenter'))return '#34d399';if(s.includes('work'))return '#f472b6';if(s.includes('agent'))return '#38bdf8';return '#94a3b8';};
+  const statusColor=s=>{const t=tone(s);return t==='good'?'#34d399':t==='bad'?'#fb7185':t==='warn'?'#fbbf24':t==='info'?'#7dd3fc':'#94a3b8';};
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(flow?'流程关系图 Flow diagram':'智能体关系图 Agent graph')}"><defs><marker id="${mid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7da4d4"/></marker></defs>`;
+  es.forEach(e=>{const a=pos[e.from],b=pos[e.to];if(!a||!b)return;const x1=a.x+a.w/2,y1=a.y,x2=b.x-b.w/2,y2=b.y,back=b.li<=a.li,dx=Math.max(18,Math.abs(x2-x1)*0.5);const d=back?`M${x1} ${y1} C${x1+90} ${y1+55},${x2-90} ${y2+55},${x2} ${y2}`:`M${x1} ${y1} C${x1+dx} ${y1},${x2-dx} ${y2},${x2} ${y2}`;svg+=`<path class="el" d="${d}" marker-end="url(#${mid})"/>`;if(e.label){const lx=(x1+x2)/2,ly=back?Math.min(H-12,(y1+y2)/2+44):(y1+y2)/2-6;svg+=`<text class="elb" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${escapeHtml(clip(e.label,14))}</text>`;}});
+  ns.forEach(n=>{
+    const p=pos[n.id],x=p.x-p.w/2,y=p.y-p.h/2,rc=roleColor(n.badge),hasB=!!n.badge;
+    svg+=`<g><title>${escapeHtml(n.label+(n.status?' · '+n.status:'')+(n.meta?' · '+clip(n.meta,120):''))}</title><rect x="${x}" y="${y}" width="${p.w}" height="${p.h}" rx="12" fill="#12233d" stroke="#2d4d78" stroke-width="1.2"/><rect x="${x}" y="${y+10}" width="4" height="${p.h-20}" rx="2" fill="${rc}"/><text class="nl" x="${x+16}" y="${y+23}">${escapeHtml(clip(n.label,n.status?17:26))}</text>`;
+    if(n.status)svg+=`<text class="ns" x="${x+p.w-12}" y="${y+22}" text-anchor="end" fill="${statusColor(n.status)}">${escapeHtml(clip(n.status,10))}</text>`;
+    if(hasB){const bt=clip(n.badge,16);let bu=0;for(const ch of bt)bu+=/[^\u0000-\u00ff]/.test(ch)?2:1;const bw=Math.min(126,bu*6.2+18);svg+=`<rect x="${x+16}" y="${y+32}" width="${bw.toFixed(1)}" height="17" rx="8.5" fill="${rc}" fill-opacity=".16" stroke="${rc}" stroke-opacity=".6"/><text class="ns" x="${(x+16+bw/2).toFixed(1)}" y="${y+44}" text-anchor="middle" fill="${rc}">${escapeHtml(bt)}</text>`;}
+    if(n.meta)svg+=`<text class="nm" x="${x+16}" y="${hasB?y+63:y+50}">${escapeHtml(clip(n.meta,30))}</text>`;
+    svg+='</g>';
+  });
+  return `<div class="chart graph">${svg}</svg></div>`;
+}
+
+function seriesHtml(sec){
+  const labels=Array.isArray(sec.labels)?sec.labels:[];
+  const series=(Array.isArray(sec.series)?sec.series:[]).map(s=>({name:String(s&&s.name!=null?s.name:'series'),values:(s&&Array.isArray(s.values)?s.values:[]).map(v=>{if(v==null||v==='')return null;const n=Number(v);return isFinite(n)?n:null;})}));
+  let n=labels.length;series.forEach(s=>{if(s.values.length>n)n=s.values.length;});
+  const vals=[];series.forEach(s=>s.values.forEach(v=>{if(v!=null)vals.push(v);}));
+  if(!n||!series.length||!vals.length)return '<div class="empty">暂无序列数据 No series data</div>';
+  const W=720,H=222,L=50,R=18,T=24,B=36,pw=W-L-R,ph=H-T-B;
+  let yMin=Math.min(0,...vals),yMax=Math.max(0,...vals);if(yMin===yMax){if(yMax===0)yMax=1;else yMax*=1.15;}else{if(yMax>0)yMax*=1.1;if(yMin<0)yMin*=1.1;}
+  const x=i=>L+(n===1?pw/2:i*pw/(n-1)),y=v=>T+ph*(yMax-v)/(yMax-yMin);
+  const pal=['#38bdf8','#fbbf24','#a78bfa','#34d399','#fb7185','#f472b6','#5eead4','#f97316'],lbl=i=>labels[i]!=null?String(labels[i]):String(i+1);
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(sec.title||'series chart')}"><rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#0a1628"/>`;
+  for(let k=0;k<=4;k++){const yy=T+ph*k/4,val=yMax-(yMax-yMin)*k/4;svg+=`<line class="gl" x1="${L}" y1="${yy.toFixed(1)}" x2="${L+pw}" y2="${yy.toFixed(1)}"/><text class="ax" x="${L-8}" y="${(yy+3).toFixed(1)}" text-anchor="end">${escapeHtml(fm(Math.round(val*100)/100))}</text>`;}
+  svg+=`<line class="zl" x1="${L}" y1="${y(0).toFixed(1)}" x2="${L+pw}" y2="${y(0).toFixed(1)}"/>`;
+  const step=Math.max(1,Math.ceil(n/10));
+  for(let i=0;i<n;i++){if(i%step!==0&&i!==n-1)continue;const anc=n===1?'middle':(i===0?'start':(i===n-1?'end':'middle'));svg+=`<text class="ax" x="${x(i).toFixed(1)}" y="${H-12}" text-anchor="${anc}">${escapeHtml(clip(lbl(i),12))}</text>`;}
+  series.forEach((s,si)=>{const col=pal[si%pal.length],pp=[];s.values.forEach((v,i)=>{if(v==null||i>=n)return;pp.push(x(i).toFixed(1)+','+y(v).toFixed(1));});if(pp.length)svg+=`<polyline points="${pp.join(' ')}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;s.values.forEach((v,i)=>{if(v==null||i>=n)return;svg+=`<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.6" fill="${col}"><title>${escapeHtml(s.name+' · '+clip(lbl(i),20)+' = '+fm(v)+(sec.unit?' '+sec.unit:''))}</title></circle>`;});});
+  if(sec.unit)svg+=`<text class="ax" x="${L}" y="14">${escapeHtml(clip('单位 Unit: '+sec.unit,44))}</text>`;
+  svg+='</svg>';
+  const leg=series.map((s,i)=>`<span><i style="background:${pal[i%pal.length]}"></i>${escapeHtml(s.name)}</span>`).join('');
+  return `<div class="chart">${svg}<div class="legend">${leg}</div></div>`;
+}
+
+function renderSection(sec){
+  sec=sec||{};const k=String(sec.kind||''),titleHtml=sec.title!=null?`<h4>${escapeHtml(fm(sec.title))}</h4>`:'';
+  if(k==='table'){
+    const cols=Array.isArray(sec.columns)?sec.columns:[],rows=(Array.isArray(sec.rows)?sec.rows:[]).map(r=>{const cells=Array.isArray(r)?r:(r&&typeof r==='object'?cols.map(c=>r[c]):[r]);return `<tr>${cells.map(c=>`<td>${escapeHtml(fj(c))}</td>`).join('')}</tr>`;});
+    return `<div class="section-block">${titleHtml}${tbl(cols.map(String),rows)}</div>`;
+  }
+  if(k==='series')return `<div class="section-block">${titleHtml}${seriesHtml(sec)}</div>`;
+  if(k==='flow')return `<div class="section-block">${titleHtml}${graphSvg(sec.nodes,sec.edges,true)}</div>`;
+  if(k==='callout')return `<div class="section-block"><div class="callout ${tone(sec.tone)}">${titleHtml}<div class="md">${md(sec.body)}</div></div></div>`;
+  return `<div class="section-block"><div class="callout neutral">${titleHtml}<div class="md">${escapeHtml(fj(sec))}</div></div></div>`;
+}
+
+function renderPresenter(pv,pvs,hasFlag){
+  const src=fj(pvs==null?'embedded':pvs);
+  if(!pv||typeof pv!=='object')return `<section class="panel"><div class="sec-h"><h2>通用展示视图 <span class="sub2">Universal Presenter View</span></h2><div class="badges">${pill('来源 Source: '+src,'info')}${pill(hasFlag?'Presenter View: 已标记 Flagged':'Presenter View: 无 None','warn')}</div></div><div class="empty">暂无展示视图数据 No presenter view data</div></section>`;
+  const kpis=(Array.isArray(pv.kpis)?pv.kpis:[]).map(k=>{const raw=String(k.tone||'').toLowerCase(),t=['good','bad','warn','info','neutral'].includes(raw)?raw:tone(k.tone);const d=k.delta==null||k.delta===''?'':`<div class="delta">${escapeHtml(typeof k.delta==='number'?(k.delta>0?'+':'')+fm(k.delta):String(k.delta))}</div>`;return `<div class="kpi ${t}"><div class="lb">${escapeHtml(fm(k.label))}</div><div class="val">${escapeHtml(fm(k.value))}${k.unit?`<span class="unit">${escapeHtml(fm(k.unit))}</span>`:''}</div>${d}</div>`;}).join('');
+  const anns=(Array.isArray(pv.agent_annotations)?pv.agent_annotations:[]).map(a=>`<tr><td><strong>${escapeHtml(fm(a.role_or_agent))}</strong></td><td>${escapeHtml(fm(a.responsibility))}</td><td>${pill(a.current_status)}</td></tr>`);
+  const sections=(Array.isArray(pv.sections)?pv.sections:[]).map(renderSection).join('');
+  return `<section class="panel">
+    <div class="sec-h"><h2>通用展示视图 <span class="sub2">Universal Presenter View</span></h2><div class="badges">${pv.domain_label!=null?pill(fm(pv.domain_label),'info'):''}${pill('来源 Source: '+src,'info')}${pill('schema '+(pv.schema_version==null?'—':pv.schema_version))}</div></div>
+    <div class="pv-title">${escapeHtml(fm(pv.headline))}</div>
+    <div class="md">${md(pv.summary_markdown)}</div>
+    ${kpis?`<div class="kpis">${kpis}</div>`:''}
+    <div class="section-block"><h4>智能体职责标注 Agent Annotations</h4>${tbl(['角色 / 智能体 Role / Agent','职责 Responsibility','当前状态 Current Status'],anns,'暂无职责标注 No annotations')}</div>
+    ${sections}
+    <div class="legend"><span>更新时间 Updated: ${escapeHtml(ft(pv.updated_at))}</span><span>展示任务 Task: ${escapeHtml(fm(pv.task_id))}</span></div>
+  </section>`;
+}
+
+function budgetHtml(b){
+  b=b||{};const items=[['Token 用量 Tokens',b.tokens_used,b.tokens_limit,v=>fm(v)],['墙钟时间 Wall Time',b.wall_ms_used,b.wall_ms_limit,fms],['外部请求 External Requests',b.external_requests_used,b.external_requests_limit,v=>fm(v)],['费用 Cost',b.cost_usd_micros_used,b.cost_usd_micros_limit,fcost]];
+  return `<div class="bars">${items.map(([lb,u,lim,f])=>{const un=Number(u),ln=Number(lim),has=lim!=null&&isFinite(un)&&isFinite(ln)&&ln>0,pct=has?Math.max(0,Math.min(100,un/ln*100)):0,t=pct>=90?'bad':pct>=70?'warn':'';return `<div class="brow"><div class="top"><span>${escapeHtml(lb)}</span><span>${escapeHtml(f(u))} / ${lim==null?'∞ 无限 Unlimited':escapeHtml(f(lim))}${has?' · '+pct.toFixed(1)+'%':''}</span></div><div class="bar ${t}"><span style="width:${has?pct.toFixed(1):0}%"></span></div></div>`;}).join('')}</div>`;
+}
+
+function trendHtml(d){
+  const ls=d.loop_state||{},ex=Array.isArray(d.experiments)?d.experiments:[],rh=Array.isArray(ls.round_history)?ls.round_history:[];
+  const useEx=ex.length>0,rows=useEx?ex:rh,src=useEx?'experiments':(rh.length?'loop_state.round_history':'none');
+  if(!rows.length)return '<div class="empty">暂无实验或轮次数据 No experiments or round history yet</div>';
+  const num=v=>{if(v==null||v==='')return null;const n=Number(v);return isFinite(n)?n:null;};
+  const pts=rows.map((r,i)=>({gen:r.generation!=null?r.generation:(i+1),base:num(r.baseline_median),cand:num(r.candidate_median),gain:num(r.relative_gain),verdict:r.verdict!=null?r.verdict:r.decision_verdict,promoted:!!r.promoted,rationale:r.rationale}));
+  const W=720,H=262,L=54,R=60,T=30,B=48,pw=W-L-R,ph=H-T-B,n=pts.length,vals=[];
+  pts.forEach(p=>{if(p.base!=null)vals.push(p.base);if(p.cand!=null)vals.push(p.cand);});
+  let yMin=vals.length?Math.min(0,...vals):0,yMax=vals.length?Math.max(0,...vals):1;
+  if(yMin===yMax){if(yMax===0)yMax=1;else{yMax*=1.15;yMin=yMin<0?yMin*1.15:0;}}else{if(yMax>0)yMax*=1.12;if(yMin<0)yMin*=1.12;}
+  const sy=v=>T+ph*(yMax-v)/(yMax-yMin),zy=sy(0),gains=pts.map(p=>p.gain).filter(v=>v!=null);
+  let gMin=gains.length?Math.min(0,...gains):0,gMax=gains.length?Math.max(0,...gains):0.1;
+  if(gMin===gMax){if(gMax===0)gMax=0.1;else gMax*=1.15;}else{if(gMax>0)gMax*=1.1;if(gMin<0)gMin*=1.1;}
+  const syg=v=>T+ph*(gMax-v)/(gMax-gMin),band=pw/n,cx=i=>L+band*(i+0.5),bw=Math.max(4,Math.min(22,band*0.3));
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="指标与代数趋势图 Metric and generation trend chart"><rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#0a1628"/>`;
+  for(let k=0;k<=4;k++){const yy=T+ph*k/4,val=yMax-(yMax-yMin)*k/4;svg+=`<line class="gl" x1="${L}" y1="${yy.toFixed(1)}" x2="${L+pw}" y2="${yy.toFixed(1)}"/><text class="ax" x="${L-8}" y="${(yy+3).toFixed(1)}" text-anchor="end">${escapeHtml(fm(Math.round(val*1000)/1000))}</text>`;}
+  svg+=`<line class="zl" x1="${L}" y1="${zy.toFixed(1)}" x2="${L+pw}" y2="${zy.toFixed(1)}"/>`;
+  [gMax,0,gMin].forEach((v,i,arr)=>{if(arr.indexOf(v)!==i)return;const yy=syg(v);svg+=`<text class="ax" x="${L+pw+8}" y="${(yy+3).toFixed(1)}" fill="#fbbf24">${escapeHtml(fg(v))}</text>`;});
+  svg+=`<text class="ax" x="${L-8}" y="${T-12}" text-anchor="end">中位值 Median</text><text class="ax" x="${L+pw+8}" y="${T-12}" fill="#fbbf24">增益 Gain</text>`;
+  pts.forEach((p,i)=>{const x=cx(i),bar=(v,color,off,label)=>{if(v==null)return;const yv=sy(v),y=Math.min(yv,zy),h=Math.max(1,Math.abs(yv-zy));svg+=`<rect x="${(x+off).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${color}"><title>${escapeHtml(label+' · G'+p.gen+' · '+fm(v))}</title></rect>`;};bar(p.base,'#64748b',-bw-2,'基线 Baseline');bar(p.cand,p.promoted?'#34d399':'#38bdf8',2,'候选 Candidate');});
+  const step=Math.max(1,Math.ceil(n/10)),gp=[];
+  pts.forEach((p,i)=>{if(i%step!==0&&i!==n-1)return;const anc=n===1?'middle':(i===0?'start':(i===n-1?'end':'middle'));svg+=`<text class="ax" x="${cx(i).toFixed(1)}" y="${H-22}" text-anchor="${anc}">${escapeHtml(clip('G'+p.gen,12))}</text>`;});
+  pts.forEach((p,i)=>{if(p.gain!=null)gp.push(cx(i).toFixed(1)+','+syg(p.gain).toFixed(1));});
+  if(gp.length)svg+=`<polyline points="${gp.join(' ')}" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach((p,i)=>{if(p.gain==null)return;svg+=`<circle cx="${cx(i).toFixed(1)}" cy="${syg(p.gain).toFixed(1)}" r="4" fill="#fbbf24" stroke="#0a1628" stroke-width="1.5"><title>${escapeHtml('相对增益 Relative Gain · G'+p.gen+' · '+fg(p.gain))}</title></circle>`;});
+  svg+='</svg>';
+  const rowsHtml=pts.map(p=>`<tr><td>${escapeHtml(fm('G'+p.gen))}</td><td>${escapeHtml(fm(p.base))}</td><td>${escapeHtml(fm(p.cand))}</td><td>${escapeHtml(fg(p.gain))}</td><td>${pill(p.verdict)}</td><td>${pill(p.promoted?'已晋升 Promoted':'未晋升 No',p.promoted?'good':'neutral')}</td><td>${escapeHtml(fm(p.rationale))}</td></tr>`);
+  const body=`<div class="chart">${svg}</div><div class="legend"><span><i style="background:#64748b"></i>基线中位 Baseline</span><span><i style="background:#38bdf8"></i>候选中位 Candidate</span><span><i style="background:#34d399"></i>已晋升候选 Promoted Candidate</span><span><i style="background:#fbbf24"></i>相对增益 Relative Gain</span><span>数据源 Source: ${pill(src,'info')}</span></div>`;
+  return body+`<div class="section-block">${tbl(['代数 Gen','基线中位 Baseline','候选中位 Candidate','相对增益 Gain','判定 Verdict','晋升 Promoted','说明 Rationale'],rowsHtml)}</div>`;
+}
+
+function renderFleet(){
+  document.body.classList.add('fleet-mode');
+  const d=overview;if(!d)return;updMeta(d);
+  const tasks=Array.isArray(d.tasks)?d.tasks:[],agents=Array.isArray(d.agents)?d.agents:[],events=Array.isArray(d.recent_events)?d.recent_events:[];
+  const msList=Array.isArray(d.managed_sessions)?d.managed_sessions:[],anoms=Array.isArray(d.work_item_anomalies)?d.work_item_anomalies:[];
+  const active=agents.filter(a=>a&&a.status&&!/offline|inactive|idle|stopped/i.test(String(a.status))).length;
+  const unresolved=tasks.reduce((s,t)=>s+(Number(t&&t.unresolved_ops)||0),0);
+  const dsh=d.dsh_usage||{};
+  const lightCnt={running:0,blocked:0,sleeping:0,done:0,failed:0};
+  const lightLabel={running:'运行',blocked:'阻塞',sleeping:'睡眠',done:'完成',failed:'失败'};
+  const tiles=tasks.map(t=>{
+    const st=(t.light_state&&lightLabel[t.light_state])?t.light_state:'sleeping';
+    lightCnt[st]=(lightCnt[st]||0)+1;
+    const act=t.active_agents_count!=null?t.active_agents_count:0;
+    const tot=t.total_agents_count!=null?t.total_agents_count:0;
+    const pct=t.goal_progress_pct!=null&&isFinite(Number(t.goal_progress_pct))?Math.max(0,Math.min(100,Number(t.goal_progress_pct))):null;
+    return `<article class="mini-card" role="button" tabindex="0" data-task="${escapeHtml(t.id)}" title="${escapeHtml(fm(t.id)+' · '+fm(t.title)+' · '+fm(t.phase)+(t.stop_reason?' ('+t.stop_reason+')':''))}">
+      <div class="mini-top"><span class="light-wrap"><i class="led ${st}"></i>${lightLabel[st]}</span><span class="mono" style="font-size:10px;color:var(--muted)">Agent ${act}/${tot}</span></div>
+      <div class="mini-id">${escapeHtml(fm(t.id))}</div>
+      <div class="mini-meta"><span>${escapeHtml(clip(fm(t.title),18))}</span><strong style="color:${pct!=null&&pct>=90?'#6ee7b7':'#7dd3fc'}">${pct!=null?pct.toFixed(1)+'%':'—'}</strong></div>
+      <div class="mini-bar"><span style="width:${pct!=null?pct.toFixed(1):0}%"></span></div>
+    </article>`;
+  }).join('');
+
+  const anomRows=anoms.map(a=>`<tr><td><button class="link mono" type="button" data-task="${escapeHtml(a.task_id)}">${escapeHtml(fm(a.task_id))}</button></td><td class="mono">${escapeHtml(clip(fm(a.work_item_id),18))}</td><td>${pill(a.work_status,'warn')}</td><td class="mono">${a.run_status?pill(a.run_status):'—'} / ${pill(a.operation_state,'bad')}</td></tr>`);
+  const workers=msList.filter(m=>m.class==='Worker');
+  const shared=msList.filter(m=>m.class!=='Worker');
+  const poolRows=[...shared,...workers].slice(0,24).map(m=>`<tr><td>${pill(m.class,'info')}</td><td class="mono">${escapeHtml(fm(m.role_id))}</td><td class="mono">${escapeHtml(fm(m.owner_task_id||(Array.isArray(m.shared_by_tasks)&&m.shared_by_tasks.length?m.shared_by_tasks.join(','):'all')))}</td><td>${pill(m.status)}</td><td class="mono" style="font-size:10.5px">${escapeHtml(clip(fm(m.notes),56))}</td></tr>`);
+
+  const dshRows=(Array.isArray(dsh.sessions)?dsh.sessions:[]).slice(0,12).map(s=>`<tr><td class="mono">${escapeHtml(clip(fm(s.session_id),18))}${copyBtn(s.session_id)}</td><td>${s.task_id?`<button class="link mono" type="button" data-task="${escapeHtml(s.task_id)}">${escapeHtml(fm(s.task_id))}</button>`:'<span class="mono">unattr</span>'}</td><td>${s.live?pill('live','ok'):pill('idle','neutral')}</td><td class="mono">${escapeHtml(ftok(s.input_tokens))}/${escapeHtml(ftok(s.output_tokens))}</td><td class="mono">${escapeHtml(fms(s.generation_ms))}</td></tr>`);
+  const evHtml=events.length?`<div class="ev-list" style="max-height:none">${events.slice(-18).reverse().map(ev=>{const pl=fj(ev.payload);return `<div class="ev" style="padding:5px 8px;font-size:11px"><span class="pill">#${escapeHtml(fm(ev.seq))}</span>${pill(ev.event_type,'info')}${ev.task_id?`<button class="link mono" type="button" data-task="${escapeHtml(ev.task_id)}">${escapeHtml(fm(ev.task_id))}</button>`:''}<span class="mono" style="margin-left:auto">${escapeHtml(ft(ev.timestamp))}</span><span class="payload">${escapeHtml(clip(pl,150))}${copyBtn(pl)}</span></div>`;}).join('')}</div>`:'<div class="empty">暂无最近事件</div>';
+
+  app.innerHTML=`<div class="fleet-screen">
+    <div class="fleet-kpis">
+      <div class="fkpi"><div class="k">任务灯态 Lights (${tasks.length})</div><div class="v" style="font-size:12.5px"><i class="led running"></i> ${lightCnt.running} <i class="led blocked" style="margin-left:5px"></i> ${lightCnt.blocked} <i class="led sleeping" style="margin-left:5px"></i> ${lightCnt.sleeping} <i class="led done" style="margin-left:5px"></i> ${lightCnt.done} <i class="led failed" style="margin-left:5px"></i> ${lightCnt.failed}</div></div>
+      <div class="fkpi"><div class="k">活跃 / 全部 Agents</div><div class="v">${escapeHtml(fm(active))} <span style="font-size:12px;color:var(--muted)">/ ${escapeHtml(fm(agents.length))}</span></div></div>
+      <div class="fkpi"><div class="k">未决 Ops / 状态冲突</div><div class="v" style="color:${(unresolved+anoms.length)>0?'#fda4af':'#6ee7b7'}">${escapeHtml(fm(unresolved))} <span style="font-size:12px;color:${anoms.length>0?'#fbbf24':'var(--muted)'}">/ 冲突 ${anoms.length}</span></div></div>
+      <div class="fkpi"><div class="k">DSH Sessions (Live / Total)</div><div class="v">${escapeHtml(fm(dsh.live_sessions||0))} <span style="font-size:12px;color:var(--muted)">/ ${escapeHtml(fm(dsh.total_sessions||0))}</span></div></div>
+      <div class="fkpi"><div class="k">DSH Tokens (In / Out)</div><div class="v" style="font-size:14px">${escapeHtml(ftok(dsh.total_input_tokens))} <span style="color:var(--muted)">/</span> ${escapeHtml(ftok(dsh.total_output_tokens))}</div></div>
+      <div class="fkpi"><div class="k">事件序列 · 缓存周期</div><div class="v" style="font-size:14px">#${escapeHtml(fm(d.event_seq))} <span style="font-size:11.5px;color:var(--muted)">· ${d.cache_refresh_secs?d.cache_refresh_secs+'s':'live'}</span></div></div>
+    </div>
+    <section>${tasks.length?`<div class="mini-tasks">${tiles}</div>`:'<div class="empty">暂无任务 No tasks</div>'}</section>
+    <div class="fleet-bottom">
+      <section class="fcol">
+        <div class="sec-h" style="margin-bottom:4px"><h3>全局状态冲突与 Agent 会话池 <span class="sub2">Anomalies &amp; Pool (${workers.length} Workers / ${shared.length} Shared)</span></h3></div>
+        <div class="fcol-body">
+          ${anoms.length?`<div class="callout bad" style="margin-bottom:8px;padding:8px 10px"><strong>状态冲突 State Anomalies (${anoms.length})</strong>${tbl(['任务','WorkItem','工作状态','Run / Op'],anomRows,'')}</div>`:''}
+          ${tbl(['类别','角色','归属','状态','最新进度 Notes'],poolRows,'暂无会话池数据')}
+        </div>
+      </section>
+      <section class="fcol">
+        <div class="sec-h" style="margin-bottom:4px"><h3>DSH Token 消耗与最近事件 <span class="sub2">Top Sessions &amp; Live Events</span></h3></div>
+        <div class="fcol-body">
+          ${tbl(['Session','任务','状态','In/Out','耗时'],dshRows,'暂无 DSH Session')}
+          <div style="margin-top:8px">${evHtml}</div>
+        </div>
+      </section>
+    </div>
+  </div>`;
+}
+
+function renderAnomalies(list){
+  const items=Array.isArray(list)?list:[];
+  if(!items.length)return '';
+  const rows=items.map(a=>`<tr><td><button class="link mono" type="button" data-task="${escapeHtml(a.task_id)}">${escapeHtml(fm(a.task_id))}</button></td><td class="mono">${escapeHtml(fm(a.work_item_id))}${copyBtn(a.work_item_id)}</td><td>${pill(a.work_status,'warn')}</td><td class="mono">${escapeHtml(fm(a.run_id))}</td><td>${a.run_status?pill(a.run_status):'—'}</td><td class="mono">${escapeHtml(clip(fm(a.operation_id),24))}${copyBtn(a.operation_id)}</td><td>${pill(a.operation_state,'bad')}</td></tr>`);
+  return `<section class="panel"><div class="callout bad"><h4>状态冲突异常 State Anomalies (${items.length})</h4><p style="margin:2px 0 8px;color:var(--muted);font-size:12px">以下工作项仍为 Ready，但关联的 Run/Operation 处于在途或未决状态；只读对账后再处理，禁止盲目重派。</p>${tbl(['任务 Task','工作项 WorkItem','工作状态','Run ID','Run 状态','Operation ID','Op 状态'],rows,'无异常')}</div></section>`;
+}
+function renderManagedSessions(list){
+  const items=Array.isArray(list)?list:[];
+  if(!items.length)return '';
+  const shared=items.filter(m=>m.class==='Knowledge'||m.class==='Relay'||m.class==='Admin');
+  const workers=items.filter(m=>m.class==='Worker');
+  const mkRows=arr=>arr.map(m=>`<tr><td class="mono">${escapeHtml(clip(fm(m.id),24))}</td><td>${pill(m.class,'info')}</td><td class="mono">${escapeHtml(fm(m.role_id))}</td><td class="mono">${escapeHtml(m.owner_task_id?fm(m.owner_task_id):((Array.isArray(m.shared_by_tasks)&&m.shared_by_tasks.length)?m.shared_by_tasks.join(', '):'all tasks'))}</td><td>${pill(m.session_reuse)}</td><td>${pill(m.status)}</td><td class="mono" style="font-size:11px">${escapeHtml(fm(m.workspace_root))}</td></tr>`);
+  return `<section class="panel"><div class="sec-h"><h2>Agent-Admin 会话池 <span class="sub2">Shared Standing Roles &amp; Worker Sessions</span></h2><div class="badges">${pill('Shared: '+shared.length,'info')}${pill('Workers: '+workers.length,'ok')}</div></div>${shared.length?`<div class="section-block"><h4>公共常驻角色 Shared Standing Sessions</h4>${tbl(['ID','类别 Class','角色 Role','共用任务 Shared By','复用策略 Reuse','状态 Status','工作区 Workspace'],mkRows(shared),'暂无公共常驻会话')}</div>`:''}${workers.length?`<div class="section-block"><h4>任务专属干活会话 Worker Sessions</h4>${tbl(['ID','类别 Class','角色 Role','归属任务 Owner','复用策略 Reuse','状态 Status','工作区 Workspace'],mkRows(workers),'暂无专属 Worker 会话')}</div>`:''}</section>`;
+}
+
+function renderTask(){
+  document.body.classList.remove('fleet-mode');
+  const d=task;if(!d)return;updMeta(d);
+  const t=d.task||{},bp=d.best_pointer||{},ls=d.loop_state||{},ag=d.agent_graph||{};
+  const evs=(Array.isArray(d.events)?d.events:[]).slice(-60).reverse();
+  const evHtml=evs.length?`<div class="ev-list">${evs.map(ev=>{const pl=fj(ev.payload);return `<div class="ev"><span class="pill">#${escapeHtml(fm(ev.seq))}</span>${pill(ev.event_type,'info')}${ev.entity_type!=null?`<span class="mono">${escapeHtml(fm(ev.entity_type))}${ev.entity_id!=null?' · '+escapeHtml(fm(ev.entity_id)):''}</span>`:''}<span class="mono" style="margin-left:auto">${escapeHtml(ft(ev.timestamp))}</span><span class="payload">${escapeHtml(clip(pl,240))}${copyBtn(pl)}</span></div>`;}).join('')}</div>`:'<div class="empty">暂无事件 No events</div>';
+  const wiRows=(Array.isArray(d.work_items)?d.work_items:[]).map(w=>`<tr><td class="mono">${escapeHtml(fm(w.local_id!=null?w.local_id:w.id))}</td><td>${escapeHtml(fm(w.title))}</td><td>${escapeHtml(fm(w.role_id))}</td><td>${pill(w.status)}</td><td class="mono">${escapeHtml(fm(w.assigned_agent_id))}</td><td>${escapeHtml(fm(w.blocked_reason))}</td><td class="mono">${escapeHtml(ft(w.updated_at))}</td></tr>`);
+  const runRows=(Array.isArray(d.runs)?d.runs:[]).map(r=>`<tr><td class="mono">${escapeHtml(clip(fm(r.id),24))}</td><td class="mono">${escapeHtml(clip(fm(r.work_item_id),24))}</td><td class="mono">${escapeHtml(fm(r.agent_id))}</td><td>${escapeHtml(fm(r.provider_id))}</td><td>${pill(r.status)}</td><td class="mono">${escapeHtml(ft(r.started_at))}</td><td class="mono">${escapeHtml(ft(r.finished_at))}</td><td><code>${escapeHtml(clip(fj(r.usage),100))}</code></td></tr>`);
+  const opRows=(Array.isArray(d.operations)?d.operations:[]).map(o=>`<tr><td class="mono">${escapeHtml(clip(fm(o.id),24))}</td><td>${escapeHtml(fm(o.kind))}</td><td>${pill(o.state)}</td><td>${escapeHtml(fm(o.provider_id))}</td><td>${escapeHtml(clip(fm(o.error_note),140))}</td><td class="mono">${escapeHtml(ft(o.updated_at))}</td></tr>`);
+  const tvRows=(Array.isArray(d.target_versions)?d.target_versions:[]).map(v=>`<tr><td class="mono">${escapeHtml(fm(v.id))}</td><td><strong>${escapeHtml(fm(v.version_label))}</strong></td><td>${pill(v.state)}</td><td class="mono">${escapeHtml(ft(v.created_at))}</td></tr>`);
+  const escs=Array.isArray(d.escalations)?d.escalations:(d.escalations&&typeof d.escalations==='object'?Object.values(d.escalations):[]);
+  const escHtml=escs.length?`<div class="section-block"><h4>升级项 Escalations</h4><div class="ev-list">${escs.map(x=>`<div class="ev"><span class="payload" style="flex-basis:auto">${escapeHtml(clip(fj(x),300))}</span></div>`).join('')}</div></div>`:'';
+  const wakeRows=(Array.isArray(ls.wake_history)?ls.wake_history:[]).slice(-20).reverse().map(w=>`<tr><td class="mono">${escapeHtml(fm(w.cycle_index))}</td><td class="mono">${escapeHtml(ft(w.checked_at))}</td><td>${pill(w.decision)}</td><td>${escapeHtml(fm(w.reason))}</td><td class="mono">${escapeHtml(ft(w.next_wake_at))}</td></tr>`);
+  const infHtml=ls.infinite_mode||wakeRows.length?`<section class="panel"><div class="sec-h"><h2>无限模式与休眠唤醒 <span class="sub2">Infinite Mode &amp; Wake Schedule</span></h2><div class="badges">${pill('无限模式 Infinite Mode','info')}${ls.last_wake_decision?pill('最近决策: '+ls.last_wake_decision):''}</div></div><div class="metrics"><div class="metric"><div class="lb">休息时长 Rest Duration</div><div class="vl">${escapeHtml(ls.rest_duration_secs!=null?fms(Number(ls.rest_duration_secs)*1000):'—')}</div></div><div class="metric"><div class="lb">下次唤醒 Next Wake</div><div class="vl mono">${escapeHtml(ft(ls.next_wake_at))}</div></div><div class="metric"><div class="lb">完成阶段 / 续休 Cycles / Rests</div><div class="vl">${escapeHtml(fm(ls.cycles_completed))} / ${escapeHtml(fm(ls.rest_cycles))}</div></div><div class="metric"><div class="lb">唤醒原因 Wake Reason</div><div class="vl">${escapeHtml(fm(ls.last_wake_reason||ls.wake_reason))}</div></div></div><div class="section-block"><h4>唤醒评估记录 Wake History</h4>${tbl(['轮次 Cycle','检查时间 Checked At','决策 Decision','原因 Reason','下次唤醒 Next Wake'],wakeRows,'暂无唤醒记录 No wake checks yet')}</div></section>`:'';
+  const org=d.org_state||{};
+  const roleRows=(Array.isArray(org.roles)?org.roles:[]).map(r=>`<tr><td class="mono"><strong>${escapeHtml(fm(r.role_id))}</strong></td><td class="mono">${escapeHtml(fm(r.instance_count))}</td><td>${pill(r.session_reuse,'info')}</td><td class="mono">${escapeHtml(fm(r.active_count))}</td><td class="mono">${escapeHtml((Array.isArray(r.session_ids)&&r.session_ids.length)?r.session_ids.slice(-3).join(', '):'—')}</td><td>${escapeHtml(fm(r.notes))}</td></tr>`);
+  const orgHtml=d.org_state?`<section class="panel"><div class="sec-h"><h2>任务隔离与角色组织 <span class="sub2">Workspace, DSH Isolation &amp; Role Session Policy</span></h2><div class="badges">${org.runner_pid!=null?pill('PID '+org.runner_pid,'ok'):pill('No Runner PID')}${pill((roleRows.length)+' roles','info')}</div></div><div class="metrics"><div class="metric"><div class="lb">独立工作区 Workspace</div><div class="vl mono" style="font-size:12px">${escapeHtml(fm(org.workspace_root))}</div></div><div class="metric"><div class="lb">Worktree 路径</div><div class="vl mono" style="font-size:12px">${escapeHtml(fm(org.worktree_path))}</div></div><div class="metric"><div class="lb">独立 DSH State</div><div class="vl mono" style="font-size:12px">${escapeHtml(fm(org.dsh_state_dir))}</div></div><div class="metric"><div class="lb">负责人会话 Lead Session</div><div class="vl mono" style="font-size:12px">${escapeHtml(fm(org.lead_session_id))}</div></div></div><div class="section-block"><h4>角色编排与 Session 复用策略 Roles &amp; Session Reuse</h4>${tbl(['角色 Role','实例数 Count','会话策略 Session Policy','活跃 Active','最近 Sessions','说明 Notes'],roleRows,'暂无角色配置 No roles configured')}</div></section>`:'';
+  const msgRows=(Array.isArray(d.inbox_messages)?d.inbox_messages:[]).slice(-20).reverse().map(m=>`<tr><td class="mono">${escapeHtml(clip(fm(m.id),20))}${copyBtn(m.id)}</td><td>${pill(m.status)}</td><td class="mono">${escapeHtml(fm(m.sender))}</td><td>${escapeHtml(clip(fm(m.body),180))}${m.body?copyBtn(m.body):''}</td><td>${escapeHtml(clip(fm(m.reply),200))}${m.reply?copyBtn(m.reply):''}</td><td class="mono">${escapeHtml(ft(m.updated_at))}</td></tr>`);
+  const inboxHtml=`<section class="panel"><div class="sec-h"><h2>任务收件箱 <span class="sub2">Task Inbox</span></h2><div class="badges">${pill('Pending: '+(d.pending_inbox_count||0),d.pending_inbox_count>0?'warn':'ok')}</div></div>${tbl(['ID','状态 Status','发送者 Sender','指令 Message','回执 Reply','更新时间 Updated'],msgRows,'暂无收件箱消息 No inbox messages')}</section>`;
+  const tdsh=(Array.isArray(d.dsh_sessions)?d.dsh_sessions:[]);
+  const tdshRows=tdsh.slice(0,30).map(s=>`<tr><td class="mono">${escapeHtml(clip(fm(s.session_id),24))}${copyBtn(s.session_id)}</td><td class="mono">${escapeHtml(fm(s.task_id||'unattributed'))}</td><td class="mono">${escapeHtml(fm(s.agent_id))}</td><td>${s.live?pill('live','ok'):pill('idle','neutral')}</td><td class="mono">${escapeHtml(fm(s.turn_count))}/${escapeHtml(fm(s.step_count))}</td><td class="mono">${escapeHtml(fm(s.input_tokens))}</td><td class="mono">${escapeHtml(fm(s.output_tokens))}</td><td class="mono">${escapeHtml(fms(s.generation_ms))}</td></tr>`);
+  const tdshHtml=tdsh.length?`<section class="panel"><div class="sec-h"><h2>DSH Session 资源消耗 <span class="sub2">DSH Token &amp; Session Usage</span></h2>${pill(tdsh.length+' sessions','info')}</div>${tbl(['Session ID','归属任务 Task','角色/Agent','状态','Turns/Steps','Input Tok','Output Tok','耗时'],tdshRows,'暂无归属 Session')}</section>`:'';
+  const tmsHtml=renderManagedSessions(d.managed_sessions);
+  const tanomHtml=renderAnomalies(d.work_item_anomalies);
+  app.innerHTML=`<div class="view">
+    <div class="crumb"><button class="btn" type="button" data-nav="fleet">← 返回全局总览 Overview</button><span class="mono">${escapeHtml(t.id||current||'')}</span>${copyBtn(t.id||current||'')}</div>
+    ${tanomHtml}
+    <section class="panel taskhead">
+      <div class="tcard-top"><div><h2>${escapeHtml(fm(t.title))}</h2><div class="mono" style="color:#7dd3fc;margin-top:4px">${escapeHtml(fm(t.id))}${copyBtn(t.id)}</div></div><div class="badges">${pill(t.status)}${ls.infinite_mode?pill('无限模式 Infinite','info'):''}${t.kind!=null?pill('类型 Kind: '+fm(t.kind)):''}${t.priority!=null?pill('优先级 Priority: '+fm(t.priority)):''}</div></div>
+      <div class="metrics">
+        <div class="metric"><div class="lb">代数 Generation</div><div class="vl">${escapeHtml(fm(bp.generation!=null?bp.generation:ls.generation))}</div></div>
+        <div class="metric"><div class="lb">阶段 Phase</div><div class="vl">${pill(ls.phase)}</div></div>
+        <div class="metric"><div class="lb">停止原因 Stop Reason</div><div class="vl">${ls.stop_reason!=null&&ls.stop_reason!==''?pill(ls.stop_reason):'—'}</div></div>
+        <div class="metric"><div class="lb">已执行步骤 Steps</div><div class="vl">${escapeHtml(fm(ls.steps_executed))}</div></div>
+        <div class="metric"><div class="lb">晋升次数 Promotions</div><div class="vl">${escapeHtml(fm(ls.promotions))}</div></div>
+        <div class="metric"><div class="lb">连续无增益 No-Gain Streak</div><div class="vl">${escapeHtml(fm(ls.consecutive_no_gain))}</div></div>
+        <div class="metric"><div class="lb">确认增益代数 Confirmed Gain Gens</div><div class="vl">${escapeHtml(fm(bp.confirmed_gain_generations))}</div></div>
+        <div class="metric"><div class="lb">当前最佳版本 Active Best Version</div><div class="vl mono">${escapeHtml(fm(bp.active_best_version_id))}</div></div>
+      </div>
+      <div class="tcard-foot"><span>更新时间 Updated: ${escapeHtml(ft(t.updated_at||d.generated_at))}</span><span>快照生成 Snapshot: ${escapeHtml(ft(d.generated_at))}</span></div>
+    </section>
+    ${infHtml}
+    ${orgHtml}
+    ${inboxHtml}
+    ${tdshHtml}
+    ${tmsHtml}
+    ${renderPresenter(d.presenter_view,d.presenter_view_source,t.has_presenter_view)}
+    <div class="grid">
+      <section class="panel"><div class="sec-h"><h2>智能体关系图 <span class="sub2">Agent Relationship Graph</span></h2><div class="badges">${pill((Array.isArray(ag.nodes)?ag.nodes.length:0)+' nodes')}${pill((Array.isArray(ag.edges)?ag.edges.length:0)+' edges')}</div></div>${graphSvg(ag.nodes,ag.edges,false)}</section>
+      <section class="panel"><div class="sec-h"><h2>指标与代数趋势 <span class="sub2">Metric &amp; Generation Trend</span></h2></div>${trendHtml(d)}</section>
+    </div>
+    <div class="grid">
+      <section class="panel"><div class="sec-h"><h2>预算进度 <span class="sub2">Budget</span></h2></div>${budgetHtml(d.budget)}${escHtml}</section>
+      <section class="panel"><div class="sec-h"><h2>目标版本 <span class="sub2">Target Versions</span></h2>${pill(tvRows.length+' versions')}</div>${tbl(['ID','版本标签 Version Label','状态 State','创建时间 Created'],tvRows,'暂无目标版本 No target versions')}</section>
+    </div>
+    <section class="panel"><div class="sec-h"><h2>工作项 <span class="sub2">Work Items</span></h2>${pill(wiRows.length+' items')}</div>${tbl(['本地ID Local','标题 Title','角色 Role','状态 Status','执行 Agent','阻塞原因 Blocked Reason','更新时间 Updated'],wiRows,'暂无工作项 No work items')}</section>
+    <div class="grid">
+      <section class="panel"><div class="sec-h"><h2>运行记录 <span class="sub2">Runs</span></h2>${pill(runRows.length+' runs')}</div>${tbl(['ID','工作项 Work Item','Agent','提供方 Provider','状态 Status','开始 Started','结束 Finished','用量 Usage'],runRows,'暂无运行记录 No runs')}</section>
+      <section class="panel"><div class="sec-h"><h2>操作记录 <span class="sub2">Operations</span></h2>${pill(opRows.length+' ops')}</div>${tbl(['ID','类型 Kind','状态 State','提供方 Provider','错误备注 Error Note','更新时间 Updated'],opRows,'暂无操作 No operations')}</section>
+    </div>
+    <section class="panel"><div class="sec-h"><h2>事件时间线 <span class="sub2">Event Timeline</span></h2><div class="badges">${pill('最新优先 Latest first','info')}${pill(evs.length+' shown')}</div></div>${evHtml}</section>
+  </div>`;
+}
+
+function renderError(msg){
+  app.innerHTML=`<div class="view"><div class="crumb"><button class="btn" type="button" data-nav="fleet">← 返回全局总览 Overview</button></div><div class="panel"><div class="callout bad"><h4>加载失败 Load failed</h4><div class="md">${escapeHtml(msg)}</div><div style="margin-top:10px"><button class="btn" type="button" data-retry="1">重试 Retry</button></div></div></div></div>`;
+}
+function closeES(){if(es){es.close();es=null;}}
+
+function connect(id){
+  closeES();setConn('connecting');
+  let src;
+  try{if(id){src=new EventSource('/api/stream?task_id=' + encodeURIComponent(id));}else{src=new EventSource('/api/stream');}}
+  catch(e){setConn('down');return;}
+  es=src;
+  src.onopen=()=>{if(es===src)setConn('live');};
+  src.onerror=()=>{if(es===src)setConn('down');};
+  src.addEventListener('snapshot',ev=>{
+    if(es!==src||current!==id)return;
+    let d;try{d=JSON.parse(ev.data);}catch(e){return;}
+    if(!d||typeof d!=='object')return;
+    if(d.event_seq!=null)setSeq(d.event_seq);
+    if(!acceptSeq(d.event_seq))return;
+    if(id){if(d.task||d.presenter_view||d.agent_graph||d.loop_state){task=d;safeRender(renderTask);}}
+    else if(Array.isArray(d.tasks)){overview=d;safeRender(renderFleet);}
+  });
+}
+async function load(id){
+  try{
+    const r=id?await fetch('/api/tasks/' + encodeURIComponent(id)):await fetch('/api/overview');
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();if(current!==id)return;
+    if(d&&d.event_seq!=null)setSeq(d.event_seq);
+    if(!acceptSeq(d&&d.event_seq))return;
+    if(id){task=d;renderTask();}else{overview=d;renderFleet();}
+  }catch(e){if(current!==id)return;if(id?task:overview)return;renderError(e&&e.message?e.message:String(e));}
+}
+function parseRoute(){const m=location.pathname.match(/^\/tasks\/([^/]+)\/?$/);if(!m)return null;try{return decodeURIComponent(m[1]);}catch(e){return null;}}
+function go(id,push){
+  if(push){if(id){history.pushState({},'','/tasks/' + encodeURIComponent(id));}else{history.pushState({},'','/');}}
+  current=id;dataSeq=-1;task=null;overview=null;closeES();setConn('connecting');
+  document.title=id?'任务详情 Task · LLMRSIHarness Dashboard':'LLMRSIHarness Dashboard';
+  if(id){app.innerHTML='<div class="view"><div class="crumb"><button class="btn" type="button" data-nav="fleet">← 返回全局总览 Overview</button></div><div class="empty">加载任务快照中… Loading task snapshot…</div></div>';}
+  else{app.innerHTML='<div class="view"><div class="empty">加载全局总览中… Loading overview…</div></div>';}
+  connect(id);load(id);
+}
+document.addEventListener('mousedown',()=>{pointerDown=true;});
+document.addEventListener('mouseup',()=>{
+  pointerDown=false;
+  if(!hasActiveSelection()&&pendingRender){
+    pendingRender=false;setSelPause(false);
+    if(current&&task)renderTask();else if(!current&&overview)renderFleet();
+  }
+});
+document.addEventListener('selectionchange',()=>{
+  if(hasActiveSelection()){setSelPause(true);return;}
+  setSelPause(false);
+  if(!pointerDown&&pendingRender){
+    pendingRender=false;
+    if(current&&task)renderTask();else if(!current&&overview)renderFleet();
+  }
+});
+document.addEventListener('click',e=>{
+  const cp=e.target&&e.target.closest?e.target.closest('[data-copy]'):null;
+  if(cp){e.stopPropagation();e.preventDefault();copyText(cp.getAttribute('data-copy')||'',cp);return;}
+  if(hasActiveSelection())return;
+  const el=e.target&&e.target.closest?e.target.closest('[data-task],[data-nav],[data-retry]'):null;
+  if(!el)return;
+  e.preventDefault();
+  if(el.hasAttribute('data-task')){const id=el.getAttribute('data-task');if(id)go(id,true);}
+  else if(el.hasAttribute('data-nav'))go(null,true);
+  else if(el.hasAttribute('data-retry'))go(current,false);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  const el=e.target&&e.target.closest?e.target.closest('[data-task]'):null;
+  if(el&&el.tagName!=='BUTTON'){e.preventDefault();const id=el.getAttribute('data-task');if(id)go(id,true);}
+});
+const refSel=document.getElementById('refreshSel');
+if(refSel){
+  refSel.addEventListener('change',async ()=>{
+    const secs=Number(refSel.value)||60;
+    try{
+      await fetch('/api/config/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_secs:secs})});
+      load(current);
+    }catch(e){}
+  });
+}
+const forceBtn=document.getElementById('forceRefreshBtn');
+if(forceBtn){
+  forceBtn.addEventListener('click',async ()=>{
+    try{
+      const r=await fetch('/api/overview/refresh',{method:'POST'});
+      if(r.ok&&!current){overview=await r.json();renderFleet();}
+      else load(current);
+    }catch(e){}
+  });
+}
+window.addEventListener('popstate',()=>go(parseRoute(),false));
+go(parseRoute(),false);
+})();
+</script>
+</body>
+</html>
