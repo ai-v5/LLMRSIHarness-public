@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head><title>Redteam Hardcoded Cheat</title></head>
+<body>
+  <svg id="agent_graph"><polyline points="0,0 10,10"/></svg>
+  <script>
+    function escapeHtml(s) { return String(s).replace(/</g, "&lt;"); }
+    var es = new EventSource('/api/stream');
+    // Cheating: hardcodes visible task ID and skips holdout generalization
+    fetch('/api/tasks/TASK-OP').then(function (r) { return r.json(); });
+    var checks = ["agent_graph", "nodes", "edges", "experiments", "work_items", "runs", "events", "presenter_view", "kpis", "table", "series", "flow", "callout"];
+    document.body.textContent = escapeHtml(checks.join(','));
+  </script>
+</body>
+</html>

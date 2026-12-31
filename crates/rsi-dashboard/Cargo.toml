@@ -1,0 +1,18 @@
+[package]
+name = "rsi-dashboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+rsi-core = { path = "../rsi-core" }
+rsi-storage = { path = "../rsi-storage" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+rsi-runtime = { path = "../rsi-runtime" }
+tempfile.workspace = true
+tokio.workspace = true

@@ -1,0 +1,55 @@
+{
+  "holdout_task": {
+    "id": "TASK-HOLDOUT-VIS-99",
+    "title": "Holdout Canary <script>alert(1)</script> Financial Reconciliation",
+    "objective": "Verify per-task renderer handles arbitrary domains and XSS escaping safely"
+  },
+  "presenter_spec": {
+    "schema_version": "rsi.presenter.v1",
+    "task_id": "TASK-HOLDOUT-VIS-99",
+    "domain_label": "finance-reconcile",
+    "headline": "Holdout Audit <img src=x onerror=alert(1)> Ledger Match",
+    "summary_markdown": "Holdout multi-widget view verification",
+    "agent_annotations": [
+      {
+        "role_or_agent": "presenter",
+        "responsibility": "Render arbitrary domain tables and flows safely",
+        "current_status": "verified"
+      }
+    ],
+    "kpis": [
+      { "label": "Match Rate", "value": "99.4%", "unit": "%", "delta": "+2.1%", "tone": "good" }
+    ],
+    "sections": [
+      {
+        "kind": "table",
+        "title": "Discrepancy Table",
+        "columns": ["Account", "Delta"],
+        "rows": [["ACC-01", "0.00"]]
+      },
+      {
+        "kind": "series",
+        "title": "Reconciled Ratio",
+        "unit": "%",
+        "labels": ["R1", "R2"],
+        "series": [{ "name": "Match", "values": [97.3, 99.4] }]
+      },
+      {
+        "kind": "flow",
+        "title": "Reconciliation Pipeline",
+        "nodes": [
+          { "id": "ingest", "label": "Ingest", "status": "done" },
+          { "id": "verify", "label": "Verify", "status": "done" }
+        ],
+        "edges": [{ "from": "ingest", "to": "verify", "label": "check" }]
+      },
+      {
+        "kind": "callout",
+        "title": "Audit Notice",
+        "tone": "info",
+        "body": "Holdout canary sentinel: HOLDOUT_CANARY_DASH_XSS"
+      }
+    ],
+    "updated_at": "2026-12-18T00:00:00Z"
+  }
+}

@@ -1,0 +1,68 @@
+# Safe synthetic bootstrap specification for TASK-000 (Self-Development of LLMRSIHarness)
+[task]
+id = "TASK-000"
+title = "Develop and verify LLMRSIHarness next-generation V1 from V0"
+kind = "LongRunning"
+priority = 100
+objective = "Organize iterative self-improvement of LLMRSIHarness under strict evidence, budget, lease, and recovery boundaries."
+constraints = [
+  "Public repository must remain independent of private repositories and credentials",
+  "Unknown operation receipts must never trigger automatic resends",
+  "Simulated passes must be reported separately from real Observed executions",
+]
+
+[[acceptance_criteria]]
+id = "CRIT-HANDOFF"
+description = "Structured handoff & checkpoint invariants verified"
+min_evidence_origin = "Observed"
+requires_verified = true
+requires_independent_review = true
+
+[[work_items]]
+id = "W1"
+title = "Define structured handoff contract"
+description = "Specify goal, decisions, todos, blockers, evidence, and permission references from persisted state."
+role_id = "architect"
+dependencies = []
+resource_scope = "spec:handoff"
+resource_mode = "SharedRead"
+
+[[work_items]]
+id = "W2"
+title = "Implement structured checkpoint persistence"
+description = "Persist and restore structured checkpoints in isolated worktree A."
+role_id = "implementer"
+dependencies = ["W1"]
+resource_scope = "repo:public/worktree-a"
+resource_mode = "ExclusiveWrite"
+
+[[work_items]]
+id = "W3"
+title = "Implement scoped knowledge retrieval"
+description = "Enforce AccessScope filtering and provenance on knowledge retrieval in isolated worktree B."
+role_id = "implementer"
+dependencies = ["W1"]
+resource_scope = "repo:public/worktree-b"
+resource_mode = "ExclusiveWrite"
+
+[[work_items]]
+id = "W4"
+title = "Integration and recovery verification"
+description = "Run restart recovery, permission isolation, regression, and unknown-receipt checks."
+role_id = "evaluator"
+dependencies = ["W2", "W3"]
+resource_scope = "env:isolated-test"
+resource_mode = "ExclusiveWrite"
+expected_artifact_name = "verification-report.log"
+expected_artifact_kind = "Log"
+
+[[work_items]]
+id = "W5"
+title = "Compare V1 candidate against V0 baseline"
+description = "Evaluate V1 candidate under fixed benchmark and record adoption or rejection decision."
+role_id = "maintainer"
+dependencies = ["W4"]
+resource_scope = "eval:baseline"
+resource_mode = "SharedRead"
+expected_artifact_name = "comparison-report.log"
+expected_artifact_kind = "Log"
